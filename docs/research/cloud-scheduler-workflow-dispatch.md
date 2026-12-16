@@ -7,6 +7,7 @@
 | Date | Summary |
 |------|---------|
 | 2026-12-16 | Initial research |
+| 2026-12-16 | Added Cloud Workflows as the middle step so the GitHub token stays only in Secret Manager. Replaced the recommendation to store the token as a Scheduler header, which Whitney rejected because it stores the token unprotected in the job spec. |
 
 ## Findings
 
@@ -51,9 +52,19 @@ GitHub's `schedule` trigger has been creating runs hours late (or not at all) si
 
 `--schedule`, `--uri`, `--http-method` (default post), `--headers KEY=VALUE,...` (not repeatable), `--message-body`, `--time-zone` (default UTC), `--location`, `--attempt-deadline`, `--max-retry-attempts` (0–5, default 0), `--min-backoff` (default 5s), `--max-retry-duration` (default unlimited). ([gcloud reference](https://docs.cloud.google.com/sdk/gcloud/reference/scheduler/jobs/create/http))
 
+### Cloud Workflows as the dispatcher (chosen design)
+
+Scheduler starts a Cloud Workflows execution using a Google-issued OAuth token from a service account, so the Scheduler job holds no secret. The workflow reads the GitHub token with the Secret Manager connector and calls GitHub with `http.post`.
+
+- 🟢 **Free tier:** "5,000 internal steps per month" and "2,000 external HTTP calls per month"; limits "are calculated per billing account." Requests to `*.googleapis.com` and connector calls are internal steps; requests to external APIs are external. One dispatch is about 4 internal steps + 1 external, about 93 runs/month. ([Workflows pricing](https://cloud.google.com/workflows/pricing), [Free Tier](https://docs.cloud.google.com/free/docs/free-cloud-features))
+- 🟢 **Call logging leaks secrets:** with `log-all-calls`, an `accessString` secret "is not redacted, and is printed in plain text to the logs." ([accessString reference](https://docs.cloud.google.com/workflows/docs/reference/googleapis/secretmanager/v1/projects.secrets.versions/accessString)) Deploy with `--call-log-level=log-none` (gcloud's `none` default only defers to another level) and send `callLogLevel: LOG_NONE` on each execution.
+- 🟢 **Detailed execution history records variable values**, which would include the token; Basic does not. Deploy with `--execution-history-level=execution-history-basic`. ([View history of execution steps](https://docs.cloud.google.com/workflows/docs/debug-steps))
+- 🟢 **`http.post`** JSON-encodes a map body, raises `HttpError` for status >= 400, and returns `body`, `code`, `headers`. ([http.post](https://docs.cloud.google.com/workflows/docs/reference/stdlib/http/post)) Catch the error and re-raise with only the status code, so error details never carry request data into the execution record.
+- 🟢 **Secret Manager pricing:** $0.06 per active version per month past 6 free per billing account, and **disabled versions count as active**; only destroyed versions are free. 10,000 access operations free per month. ([Secret Manager pricing](https://cloud.google.com/secret-manager/pricing))
+
 ### Recommendation
 
-Use one Cloud Scheduler HTTP job (cron `17 13,17,21 * * *`, UTC) that POSTs to the dispatch endpoint with a fine-grained PAT scoped to this repository with only Actions: write. Keep the token in Secret Manager as the source of truth and have the setup script read it from there when creating the job. Accept that project viewers can read the header (in a single-owner project this is acceptable), or put a small Cloud Run proxy in between if the project gains other viewers.
+Use one Cloud Scheduler job (cron `17 13,17,21 * * *`, UTC) that starts a Cloud Workflows execution with OAuth. The workflow reads the GitHub token from Secret Manager and POSTs to the dispatch endpoint. The token never leaves Secret Manager except inside the workflow's memory for one request. Do not put the token in a Scheduler header: it is stored unprotected in the job spec and readable by project viewers.
 
 ### Caveats
 
@@ -70,3 +81,9 @@ Use one Cloud Scheduler HTTP job (cron `17 13,17,21 * * *`, UTC) that POSTs to t
 - [GitHub credential types](https://docs.github.com/en/organizations/managing-programmatic-access-to-your-organization/github-credential-types) — PAT expiration and auto-revocation
 - [community discussion #207346](https://github.com/orgs/community/discussions/207346) — schedule delays vs. prompt dispatch runs
 - [doula-cloud issue #1052](https://github.com/markgoho/doula-cloud/issues/1052) — real-world exposure of Scheduler header secrets to project viewers
+- [Workflows pricing](https://cloud.google.com/workflows/pricing) — internal vs external steps, free tier
+- [Free Tier features](https://docs.cloud.google.com/free/docs/free-cloud-features) — Workflows limits per billing account
+- [accessString reference](https://docs.cloud.google.com/workflows/docs/reference/googleapis/secretmanager/v1/projects.secrets.versions/accessString) — secret printed in logs with log-all-calls
+- [View history of execution steps](https://docs.cloud.google.com/workflows/docs/debug-steps) — Detailed history records variable values
+- [http.post](https://docs.cloud.google.com/workflows/docs/reference/stdlib/http/post) — body encoding, errors, response shape
+- [Secret Manager pricing](https://cloud.google.com/secret-manager/pricing) — disabled versions billed

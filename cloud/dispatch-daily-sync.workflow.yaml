@@ -1,0 +1,41 @@
+# Cloud Workflows definition: starts the content-manager daily-sync GitHub workflow.
+# Cloud Scheduler runs this at each posting slot (see scripts/setup-cloud-scheduler.sh).
+# The GitHub token is read from Secret Manager at run time and held only in memory for one
+# request. Keep call logging at log-none and execution history at basic when deploying:
+# call logging prints connector secrets in plain text, and detailed history records variables.
+main:
+  steps:
+    - get_token:
+        call: googleapis.secretmanager.v1.projects.secrets.versions.accessString
+        args:
+          secret_id: github-token-content-manager-dispatch
+          project_id: demoo-ooclock
+          version: latest
+        result: token
+    - dispatch:
+        try:
+          call: http.post
+          args:
+            url: https://api.github.com/repos/wiggitywhitney/content-manager/actions/workflows/daily-sync.yml/dispatches
+            headers:
+              Authorization: ${"Bearer " + token}
+              Accept: application/vnd.github+json
+              X-GitHub-Api-Version: "2022-11-28"
+              User-Agent: content-manager-cloud-workflows
+            body:
+              ref: main
+              inputs:
+                trigger: cloud-scheduler
+            timeout: 30
+          result: response
+        # Retries only when GitHub didn't process the request, so a retry can't start a
+        # second run. A duplicate run would still be safe in single-post mode.
+        retry: ${http.default_retry_non_idempotent}
+        except:
+          as: e
+          steps:
+            # Report only the status code, so the execution record holds no request details.
+            - report_status_only:
+                raise: ${"GitHub dispatch failed with status " + string(default(map.get(e, "code"), "none"))}
+    - done:
+        return: ${response.code}
