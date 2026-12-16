@@ -37,7 +37,7 @@ GitHub's `schedule` trigger has been creating runs hours late (or not at all) si
 
 - 🟢 **Source says:** "workflow_dispatch on the same workflow starts within seconds, every time" and "Dispatch always started in 7 to 12 seconds." Scheduled runs reported 2–8 hours late since 2026-08-26; "in every run created_at == run_started_at" (the run is created late, not queued). No GitHub staff response. ([community discussion #207346](https://github.com/orgs/community/discussions/207346))
 - 🟡 Later reports (December 2026) describe 15–17 hour delays across repositories (discussion #215300, via search summary; not fetched). This matches content-manager's own Datadog logs: daily-sync runs started 14–22 hours late from 2026-12-07 to 2026-12-16.
-- **Interpretation:** dispatch runs avoid the delayed schedule path. If both triggers stay enabled, the workflow must tolerate duplicate runs (content-manager already does, through posted-today checks and queued concurrency).
+- **Interpretation:** dispatch runs avoid the delayed schedule path. If both triggers stay enabled, the workflow must tolerate duplicate runs (content-manager does in its default one-post-per-day mode, through posted-today checks and queued concurrency; two-post mode skips the posted-today check, so an on-time cron run and a Scheduler run in the same slot can each post until that mode gets its own same-day guard).
 
 ### Pricing
 

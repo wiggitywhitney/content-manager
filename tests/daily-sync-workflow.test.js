@@ -257,8 +257,13 @@ describe('daily-sync workflow', () => {
       expect(dailySyncSteps.indexOf(slotStep)).toBeLessThan(dailySyncSteps.indexOf(priorityStep));
     });
 
-    test('Determine slot step passes the schedule, trigger, and UTC start hour to scripts/determine-slot.sh', () => {
-      expect(slotStep.run).toContain('scripts/determine-slot.sh "${GITHUB_EVENT_SCHEDULE}" "${DISPATCH_TRIGGER}" "$(date -u +%H)"');
+    // The hour comes from when GitHub created the run (seconds after the dispatch), not from
+    // when the step starts, so a run that waits in the concurrency queue or is re-run later
+    // keeps its slot.
+    test('Determine slot step passes the schedule, trigger, and the run creation hour to scripts/determine-slot.sh', () => {
+      expect(slotStep.run).toContain('gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" --jq \'.created_at[11:13]\'');
+      expect(slotStep.run).toContain('scripts/determine-slot.sh "${GITHUB_EVENT_SCHEDULE}" "${DISPATCH_TRIGGER}" "${RUN_HOUR}"');
+      expect(slotStep.run).not.toContain('date -u +%H');
       expect(slotStep.run).toContain('slot=${SLOT}');
       expect(slotStep.run).toContain('$GITHUB_OUTPUT');
     });
@@ -266,7 +271,12 @@ describe('daily-sync workflow', () => {
     test('Determine slot step reads event values via env, not inline interpolation', () => {
       expect(slotStep.env.GITHUB_EVENT_SCHEDULE).toBe('${{ github.event.schedule }}');
       expect(slotStep.env.DISPATCH_TRIGGER).toBe('${{ inputs.trigger }}');
+      expect(slotStep.env.GH_TOKEN).toBe('${{ github.token }}');
       expect(slotStep.run).not.toContain('${{');
+    });
+
+    test('daily-sync job can read its own run record to find the creation hour', () => {
+      expect(workflow.jobs['daily-sync'].permissions).toEqual({ contents: 'read', actions: 'read' });
     });
 
     test('no other step calls scripts/determine-slot.sh, so every step sees the same slot', () => {

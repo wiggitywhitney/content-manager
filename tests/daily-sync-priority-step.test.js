@@ -40,17 +40,19 @@ function readOutputs(outputFile) {
 
 /**
  * Run the Determine slot step's real bash, as the workflow does before the priority step.
- * A stub `date` reports utcHour for `date -u +%H` and defers to the real date otherwise.
+ * A stub `gh` answers the run lookup with utcHour (the run's creation hour) and logs its calls.
  */
 function runSlotStep({ schedule, trigger, utcHour }) {
   const binDir = path.join(tmpDir, 'slot-bin');
   fs.mkdirSync(binDir);
-  const dateStub = [
+  const ghLog = path.join(tmpDir, 'gh-calls.log');
+  const ghStub = [
     '#!/usr/bin/env bash',
-    `if [ "$*" = "-u +%H" ]; then echo "${utcHour}"; exit 0; fi`,
-    'exec /bin/date "$@"',
+    `echo "$*" >> "${ghLog}"`,
+    `if [ "$1" = "api" ] && [ "$2" = "repos/wiggitywhitney/content-manager/actions/runs/12345" ]; then echo "${utcHour}"; exit 0; fi`,
+    'echo "unexpected gh call: $*" >&2; exit 1',
   ].join('\n');
-  fs.writeFileSync(path.join(binDir, 'date'), dateStub, { mode: 0o755 });
+  fs.writeFileSync(path.join(binDir, 'gh'), ghStub, { mode: 0o755 });
 
   const outputFile = path.join(tmpDir, 'slot-output');
   fs.writeFileSync(outputFile, '');
@@ -62,9 +64,13 @@ function runSlotStep({ schedule, trigger, utcHour }) {
       GITHUB_OUTPUT: outputFile,
       GITHUB_EVENT_SCHEDULE: schedule,
       DISPATCH_TRIGGER: trigger,
+      GITHUB_REPOSITORY: 'wiggitywhitney/content-manager',
+      GITHUB_RUN_ID: '12345',
+      GH_TOKEN: 'fake-token',
     },
   });
-  return { status: result.status, slot: readOutputs(outputFile).slot, stderr: result.stderr };
+  const ghCalls = fs.existsSync(ghLog) ? fs.readFileSync(ghLog, 'utf8') : '';
+  return { status: result.status, slot: readOutputs(outputFile).slot, stderr: result.stderr, ghCalls };
 }
 
 /**
@@ -243,6 +249,12 @@ describe('Determine post priority step (Cloud Scheduler dispatches, single-post 
     const { status, outputs } = runPriorityStep({ schedule: '', trigger: 'cloud-scheduler', utcHour: '17', catchUp: 'skip' });
     expect(status).toBe(0);
     expect(outputs.skip_run).toBe('true');
+  });
+
+  test('cron and manual runs never look up the run record', () => {
+    expect(runSlotStep({ schedule: MORNING_CRON, trigger: '', utcHour: '13' }).ghCalls).toBe('');
+    fs.rmSync(path.join(tmpDir, 'slot-bin'), { recursive: true });
+    expect(runSlotStep({ schedule: '', trigger: 'manual', utcHour: '13' }).ghCalls).toBe('');
   });
 
   test('dispatch at an unexpected hour fails the Determine slot step', () => {

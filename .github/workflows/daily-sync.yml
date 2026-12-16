@@ -90,6 +90,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read  # Determine slot reads this run's creation time
     timeout-minutes: 20
     # Overlapping runs (a delayed morning run and the evening run) queue rather than cancel,
     # so an in-progress post is never killed before its posted-today record is written.
@@ -120,15 +121,21 @@ jobs:
 
       # Slot detection: cron runs are keyed off which cron actually fired (github.event.schedule),
       # not wall-clock time, so a delayed run is still classified correctly. Cloud Scheduler
-      # dispatches start within seconds of the slot time, so they use the UTC start hour.
-      # Manual runs resolve to manual. Computed once so every step sees the same slot.
+      # dispatches create the run within seconds of the slot time, so they use the UTC hour the
+      # run was created, which stays the same if the run waits in the concurrency queue or is
+      # re-run. Manual runs resolve to manual. Computed once so every step sees the same slot.
       - name: Determine slot
         id: slot
         env:
           GITHUB_EVENT_SCHEDULE: ${{ github.event.schedule }}
           DISPATCH_TRIGGER: ${{ inputs.trigger }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          SLOT=$(scripts/determine-slot.sh "${GITHUB_EVENT_SCHEDULE}" "${DISPATCH_TRIGGER}" "$(date -u +%H)")
+          RUN_HOUR=""
+          if [ "${DISPATCH_TRIGGER}" = "cloud-scheduler" ]; then
+            RUN_HOUR=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" --jq '.created_at[11:13]')
+          fi
+          SLOT=$(scripts/determine-slot.sh "${GITHUB_EVENT_SCHEDULE}" "${DISPATCH_TRIGGER}" "${RUN_HOUR}")
           echo "slot=${SLOT}" >> "$GITHUB_OUTPUT"
           echo "[slot] ${SLOT}"
 
