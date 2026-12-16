@@ -1,0 +1,72 @@
+# Research: Cloud Scheduler triggering GitHub workflow_dispatch
+
+**Project:** content-manager
+**Last Updated:** 2026-12-16
+
+## Update Log
+| Date | Summary |
+|------|---------|
+| 2026-12-16 | Initial research |
+
+## Findings
+
+### Summary
+
+GitHub's `schedule` trigger has been creating runs hours late (or not at all) since late August 2026, while `workflow_dispatch` runs triggered through the REST API start within seconds. A single Cloud Scheduler HTTP job that POSTs to the workflow dispatch endpoint fixes the timing and fits inside the free tier (3 jobs per billing account). The catch: custom HTTP headers on a Scheduler job, including an `Authorization` header carrying a GitHub token, are stored in plain text and readable by anyone with `roles/viewer` on the project.
+
+### Surprises & Gotchas
+
+- 🟢 **Scheduler header values are plain text in the job spec.** There is no Secret Manager reference for headers. `authorization_header` only supports `oauthToken`/`oidcToken` (Google-minted tokens), which GitHub won't accept. Anyone with `cloudscheduler.jobs.get` (granted by `roles/viewer`) can read a static token with `gcloud scheduler jobs describe`.
+  - **Source says:** "If specified, all `Authorization` headers in the `HttpTarget.headers` field will be overridden." ([REST Resource: projects.locations.jobs](https://docs.cloud.google.com/scheduler/docs/reference/rest/v1/projects.locations.jobs))
+  - **Source says:** "Anything holding cloudscheduler.jobs.get — which roles/viewer grants — can read it out of the job spec" ([doula-cloud issue #1052](https://github.com/markgoho/doula-cloud/issues/1052))
+- 🟢 **Paused jobs are still billed.** Delete the job to stop charges.
+  - **Source says:** "A paused job is counted as a job." ([Cloud Scheduler pricing](https://cloud.google.com/scheduler/pricing))
+- 🟢 **The dispatch endpoint now returns 200 with a run ID**, not the 204 that older tutorials show. Response body includes `workflow_run_id`, `run_url`, `html_url`. ([Create a workflow dispatch event](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event))
+- 🟢 **Fine-grained PAT needs "Actions: write"**, not "Contents: write" (that one is for `repository_dispatch`).
+  - **Source says:** "`POST /repos/{owner}/{repo}/actions/workflows/{workflow_id}/dispatches` | write" under "Actions" ([Permissions required for fine-grained PATs](https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens))
+- 🟢 **Fine-grained PATs can be set to never expire, but are auto-revoked if unused for a year or pushed to a public repo.**
+  - **Source says:** "Configurable (up to 1 year, or no expiration)" and "Revoked automatically if pushed to a public repository or gist, or if unused for one year." ([GitHub credential types](https://docs.github.com/en/organizations/managing-programmatic-access-to-your-organization/github-credential-types))
+- 🟢 **Content-Type defaults to `application/octet-stream`** when a body is set; GitHub needs `Content-Type: application/json`, so pass it in `--headers`.
+- 🟢 **Retries default to zero.** `--max-retry-attempts` range 0–5, default 0. `attemptDeadline` for HTTP targets defaults to 3 minutes, allowed 15s–30m.
+- 🟢 **Location can't be changed after creation**; `--location` defaults to the App Engine app's region, so pass it explicitly when the project has no App Engine app. No App Engine app is required for HTTP targets ([Manage cron jobs](https://docs.cloud.google.com/scheduler/docs/creating)).
+- 🟢 **Time zone defaults to UTC**; `--time-zone` takes tz database names (e.g. `America/Chicago`), which follows DST automatically.
+- 🟢 **One job = one bill regardless of executions**, so a single cron like `17 13,17,21 * * *` costs one job.
+  - **Source says:** "A job is not billed for individual executions." and "Each Google billing account gets 3 jobs per month free." / "the free tier is measured at the account level not the project level." ([Cloud Scheduler pricing](https://cloud.google.com/scheduler/pricing))
+
+### GitHub schedule vs. dispatch timing
+
+- 🟢 **Source says:** "workflow_dispatch on the same workflow starts within seconds, every time" and "Dispatch always started in 7 to 12 seconds." Scheduled runs reported 2–8 hours late since 2026-08-26; "in every run created_at == run_started_at" (the run is created late, not queued). No GitHub staff response. ([community discussion #207346](https://github.com/orgs/community/discussions/207346))
+- 🟡 Later reports (December 2026) describe 15–17 hour delays across repositories (discussion #215300, via search summary; not fetched). This matches content-manager's own Datadog logs: daily-sync runs started 14–22 hours late from 2026-12-07 to 2026-12-16.
+- **Interpretation:** dispatch runs avoid the delayed schedule path. If both triggers stay enabled, the workflow must tolerate duplicate runs (content-manager already does, through posted-today checks and queued concurrency).
+
+### Pricing
+
+| Item | Value |
+|---|---|
+| Per job | $0.10 per 31 days, billed per day |
+| Free tier | 3 jobs per month per **billing account** (shared across projects) |
+| Executions | Not billed |
+
+### Relevant gcloud flags (`gcloud scheduler jobs create http`)
+
+`--schedule`, `--uri`, `--http-method` (default post), `--headers KEY=VALUE,...` (not repeatable), `--message-body`, `--time-zone` (default UTC), `--location`, `--attempt-deadline`, `--max-retry-attempts` (0–5, default 0), `--min-backoff` (default 5s), `--max-retry-duration` (default unlimited). ([gcloud reference](https://docs.cloud.google.com/sdk/gcloud/reference/scheduler/jobs/create/http))
+
+### Recommendation
+
+Use one Cloud Scheduler HTTP job (cron `17 13,17,21 * * *`, UTC) that POSTs to the dispatch endpoint with a fine-grained PAT scoped to this repository with only Actions: write. Keep the token in Secret Manager as the source of truth and have the setup script read it from there when creating the job. Accept that project viewers can read the header (in a single-owner project this is acceptable), or put a small Cloud Run proxy in between if the project gains other viewers.
+
+### Caveats
+
+- The `cloudscheduler.googleapis.com` API must be enabled on the project (confirmed: `gcloud scheduler jobs list` on `demoo-ooclock` returned "API not enabled").
+- The free tier depends on the whole billing account having 3 or fewer jobs.
+
+## Sources
+- [Cloud Scheduler pricing](https://cloud.google.com/scheduler/pricing) — per-job price, free tier scope, paused jobs billed
+- [REST Resource: projects.locations.jobs](https://docs.cloud.google.com/scheduler/docs/reference/rest/v1/projects.locations.jobs) — headers behavior, attemptDeadline, retry defaults, time zone
+- [gcloud scheduler jobs create http](https://docs.cloud.google.com/sdk/gcloud/reference/scheduler/jobs/create/http) — flags and defaults
+- [Manage cron jobs](https://docs.cloud.google.com/scheduler/docs/creating) — location rules, App Engine only for App Engine targets
+- [Create a workflow dispatch event](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event) — request body, 200 response
+- [Permissions required for fine-grained PATs](https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens) — Actions: write
+- [GitHub credential types](https://docs.github.com/en/organizations/managing-programmatic-access-to-your-organization/github-credential-types) — PAT expiration and auto-revocation
+- [community discussion #207346](https://github.com/orgs/community/discussions/207346) — schedule delays vs. prompt dispatch runs
+- [doula-cloud issue #1052](https://github.com/markgoho/doula-cloud/issues/1052) — real-world exposure of Scheduler header secrets to project viewers

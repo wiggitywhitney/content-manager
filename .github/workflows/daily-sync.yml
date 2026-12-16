@@ -1,8 +1,18 @@
 name: Daily Content Sync
 
 on:
-  # Manual trigger for testing
+  # Manual runs from the Actions UI (trigger: manual), and the Cloud Scheduler job that starts
+  # every slot on time (trigger: cloud-scheduler; see scripts/setup-cloud-scheduler.sh).
+  # GitHub creates scheduled runs hours late, while dispatched runs start within seconds.
   workflow_dispatch:
+    inputs:
+      trigger:
+        description: What started this run
+        type: choice
+        default: manual
+        options:
+          - manual
+          - cloud-scheduler
 
   # Three slots: morning at 13:17 UTC = 8:17am CDT / 7:17am CST
   #              midday at 17:17 UTC = 12:17pm CDT / 11:17am CST
@@ -108,20 +118,29 @@ jobs:
       - name: Install dependencies
         run: npm ci --omit=dev
 
+      # Slot detection: cron runs are keyed off which cron actually fired (github.event.schedule),
+      # not wall-clock time, so a delayed run is still classified correctly. Cloud Scheduler
+      # dispatches start within seconds of the slot time, so they use the UTC start hour.
+      # Manual runs resolve to manual. Computed once so every step sees the same slot.
+      - name: Determine slot
+        id: slot
+        env:
+          GITHUB_EVENT_SCHEDULE: ${{ github.event.schedule }}
+          DISPATCH_TRIGGER: ${{ inputs.trigger }}
+        run: |
+          SLOT=$(scripts/determine-slot.sh "${GITHUB_EVENT_SCHEDULE}" "${DISPATCH_TRIGGER}" "$(date -u +%H)")
+          echo "slot=${SLOT}" >> "$GITHUB_OUTPUT"
+          echo "[slot] ${SLOT}"
+
       - name: Determine post priority
         id: priority
         env:
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
-          GITHUB_EVENT_SCHEDULE: ${{ github.event.schedule }}
+          SLOT: ${{ steps.slot.outputs.slot }}
         run: |
           DAY=$(date +%-d)
           CAREER_FIRST=$((DAY % 2))
           echo "career_first=${CAREER_FIRST}" >> "$GITHUB_OUTPUT"
-
-          # Slot detection: keyed off which cron actually fired (github.event.schedule),
-          # not wall-clock time — a delayed or late-firing run is still classified correctly.
-          # Empty on workflow_dispatch, which resolves to manual (see scripts/determine-slot.sh).
-          SLOT=$(scripts/determine-slot.sh "${GITHUB_EVENT_SCHEDULE}")
 
           if [ "${TWO_POSTS_PER_DAY}" != "true" ]; then
             # In single-post mode, every slot skips if a managed post already went out today
@@ -220,8 +239,8 @@ jobs:
         if: (success() || failure()) && (steps.priority.outcome == 'success' || steps.priority.outcome == 'failure')
         continue-on-error: true
         env:
-          GITHUB_EVENT_SCHEDULE: ${{ github.event.schedule }}
-        run: node src/daily-sync-heartbeat.js "$(scripts/determine-slot.sh "${GITHUB_EVENT_SCHEDULE}")"
+          SLOT: ${{ steps.slot.outputs.slot }}
+        run: node src/daily-sync-heartbeat.js "${SLOT}"
 
       - name: Post social content
         if: (success() || failure()) && steps.priority.outcome == 'success' && steps.priority.outputs.skip_run != 'true'
