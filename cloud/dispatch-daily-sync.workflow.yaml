@@ -8,7 +8,7 @@ main:
     - get_token:
         call: googleapis.secretmanager.v1.projects.secrets.versions.accessString
         args:
-          secret_id: github-token-content-manager-dispatch
+          secret_id: github-token
           project_id: demoo-ooclock
           version: latest
         result: token

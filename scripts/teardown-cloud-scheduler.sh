@@ -8,7 +8,7 @@ LOCATION=us-central1
 SA="content-manager-dispatch@${PROJECT}.iam.gserviceaccount.com"
 WORKFLOW=content-manager-dispatch
 JOB=content-manager-daily-sync
-TOKEN_SECRET=github-token-content-manager-dispatch
+TOKEN_SECRET=github-token
 
 # Runs a gcloud describe. Returns 0 if the resource exists and 1 if gcloud reports it doesn't.
 # Any other failure (permissions, network, API) stops the script, so teardown never reports

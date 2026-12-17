@@ -9,7 +9,7 @@ SA_NAME=content-manager-dispatch
 SA="${SA_NAME}@${PROJECT}.iam.gserviceaccount.com"
 WORKFLOW=content-manager-dispatch
 JOB=content-manager-daily-sync
-TOKEN_SECRET=github-token-content-manager-dispatch
+TOKEN_SECRET=github-token
 SCHEDULE="17 13,17,21 * * *"
 EXECUTIONS_URI="https://workflowexecutions.googleapis.com/v1/projects/${PROJECT}/locations/${LOCATION}/workflows/${WORKFLOW}/executions"
 # Each execution also turns call logging off, since call logging prints connector secrets.

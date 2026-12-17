@@ -21,7 +21,7 @@ describe('dispatch-daily-sync workflow', () => {
   test('reads the token with the Secret Manager connector from demoo-ooclock', () => {
     const getToken = step('get_token');
     expect(getToken.call).toBe('googleapis.secretmanager.v1.projects.secrets.versions.accessString');
-    expect(getToken.args).toEqual({ secret_id: 'github-token-content-manager-dispatch', project_id: 'demoo-ooclock', version: 'latest' });
+    expect(getToken.args).toEqual({ secret_id: 'github-token', project_id: 'demoo-ooclock', version: 'latest' });
     expect(getToken.result).toBe('token');
   });
 

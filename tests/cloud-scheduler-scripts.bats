@@ -36,14 +36,14 @@ EOF
 @test "setup checks that the token secret exists without ever reading its value" {
   run "$SETUP"
   [ "$status" -eq 0 ]
-  grep -qx "gcloud secrets describe github-token-content-manager-dispatch --project=demoo-ooclock --format=value(name)" "$CALLS"
+  grep -qx "gcloud secrets describe github-token --project=demoo-ooclock --format=value(name)" "$CALLS"
   ! grep -q "versions access" "$CALLS"
 }
 
 @test "setup stops before creating anything when the token secret is missing" {
   GCLOUD_MISSING="secrets describe" run --separate-stderr "$SETUP"
   [ "$status" -ne 0 ]
-  [[ "$stderr" == *"github-token-content-manager-dispatch"* ]]
+  [[ "$stderr" == *"github-token"* ]]
   ! grep -q "service-accounts create" "$CALLS"
   ! grep -q "workflows deploy" "$CALLS"
 }
@@ -63,7 +63,7 @@ EOF
 @test "setup grants the service account access to only the one secret" {
   run "$SETUP"
   [ "$status" -eq 0 ]
-  grep -qx "gcloud secrets add-iam-policy-binding github-token-content-manager-dispatch --project=demoo-ooclock --member=serviceAccount:$SA --role=roles/secretmanager.secretAccessor --condition=None" "$CALLS"
+  grep -qx "gcloud secrets add-iam-policy-binding github-token --project=demoo-ooclock --member=serviceAccount:$SA --role=roles/secretmanager.secretAccessor --condition=None" "$CALLS"
   ! grep -q "projects add-iam-policy-binding.*secretAccessor" "$CALLS"
 }
 
@@ -123,7 +123,7 @@ EOF
 }
 
 @test "setup reads the same secret the workflow definition reads" {
-  grep -q "secret_id: github-token-content-manager-dispatch" "$BATS_TEST_DIRNAME/../cloud/dispatch-daily-sync.workflow.yaml"
+  grep -q "secret_id: github-token" "$BATS_TEST_DIRNAME/../cloud/dispatch-daily-sync.workflow.yaml"
 }
 
 @test "teardown deletes the job, workflow, IAM bindings, and service account" {
@@ -131,7 +131,7 @@ EOF
   [ "$status" -eq 0 ]
   grep -qx "gcloud scheduler jobs delete content-manager-daily-sync --location=us-central1 --project=demoo-ooclock --quiet" "$CALLS"
   grep -qx "gcloud workflows delete content-manager-dispatch --location=us-central1 --project=demoo-ooclock --quiet" "$CALLS"
-  grep -qx "gcloud secrets remove-iam-policy-binding github-token-content-manager-dispatch --project=demoo-ooclock --member=serviceAccount:$SA --role=roles/secretmanager.secretAccessor --condition=None" "$CALLS"
+  grep -qx "gcloud secrets remove-iam-policy-binding github-token --project=demoo-ooclock --member=serviceAccount:$SA --role=roles/secretmanager.secretAccessor --condition=None" "$CALLS"
   grep -qx "gcloud projects remove-iam-policy-binding demoo-ooclock --member=serviceAccount:$SA --role=roles/workflows.invoker --condition=None" "$CALLS"
   grep -qx "gcloud iam service-accounts delete $SA --project=demoo-ooclock --quiet" "$CALLS"
   ! grep -q "pause" "$CALLS"
