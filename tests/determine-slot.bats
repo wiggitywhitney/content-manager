@@ -48,3 +48,54 @@ setup() {
   run grep -o 'date' "$SCRIPT"
   [ "$status" -eq 1 ]
 }
+
+@test "cloud-scheduler trigger at 13 UTC resolves to morning" {
+  run "$SCRIPT" "" "cloud-scheduler" "13"
+  [ "$status" -eq 0 ]
+  [ "$output" = "morning" ]
+}
+
+@test "cloud-scheduler trigger at 17 UTC resolves to midday" {
+  run "$SCRIPT" "" "cloud-scheduler" "17"
+  [ "$status" -eq 0 ]
+  [ "$output" = "midday" ]
+}
+
+@test "cloud-scheduler trigger at 21 UTC resolves to evening" {
+  run "$SCRIPT" "" "cloud-scheduler" "21"
+  [ "$status" -eq 0 ]
+  [ "$output" = "evening" ]
+}
+
+@test "cloud-scheduler trigger at an unexpected hour fails instead of guessing" {
+  run --separate-stderr "$SCRIPT" "" "cloud-scheduler" "14"
+  [ "$status" -ne 0 ]
+  [ "$output" = "" ]
+  [[ "$stderr" == *"cloud-scheduler"* ]]
+  [[ "$stderr" == *"14"* ]]
+}
+
+@test "cloud-scheduler trigger without an hour fails" {
+  run --separate-stderr "$SCRIPT" "" "cloud-scheduler"
+  [ "$status" -ne 0 ]
+  [ "$output" = "" ]
+}
+
+@test "manual trigger from the Actions UI resolves to manual" {
+  run --separate-stderr "$SCRIPT" "" "manual" "13"
+  [ "$status" -eq 0 ]
+  [ "$output" = "manual" ]
+}
+
+@test "a cron schedule wins over the trigger and hour arguments" {
+  run "$SCRIPT" "17 21 * * *" "" "13"
+  [ "$status" -eq 0 ]
+  [ "$output" = "evening" ]
+}
+
+@test "unknown trigger fails instead of guessing" {
+  run --separate-stderr "$SCRIPT" "" "cron-job-org" "13"
+  [ "$status" -ne 0 ]
+  [ "$output" = "" ]
+  [[ "$stderr" == *"cron-job-org"* ]]
+}

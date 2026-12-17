@@ -166,18 +166,12 @@ describe('daily-sync workflow', () => {
       expect(priorityStep.run).toContain('is_morning_slot');
     });
 
-    test('Determine post priority step classifies slot via scripts/determine-slot.sh, not wall-clock hour', () => {
+    test('Determine post priority step reads the slot from the Determine slot step, not wall-clock hour', () => {
       const steps = workflow.jobs['daily-sync'].steps;
       const priorityStep = steps.find(s => s.id === 'priority');
-      expect(priorityStep.run).toContain('scripts/determine-slot.sh');
+      expect(priorityStep.env && priorityStep.env.SLOT).toBe('${{ steps.slot.outputs.slot }}');
+      expect(priorityStep.run).not.toContain('scripts/determine-slot.sh');
       expect(priorityStep.run).not.toContain('date -u +%H');
-    });
-
-    test('Determine post priority step passes github.event.schedule via env, not inline interpolation', () => {
-      const steps = workflow.jobs['daily-sync'].steps;
-      const priorityStep = steps.find(s => s.id === 'priority');
-      expect(priorityStep.env && priorityStep.env.GITHUB_EVENT_SCHEDULE).toBe('${{ github.event.schedule }}');
-      expect(priorityStep.run).not.toContain('${{ github.event.schedule }}');
     });
 
     test('single-post runs of every slot decide skip vs. post via src/evening-catch-up.js', () => {
@@ -238,6 +232,56 @@ describe('daily-sync workflow', () => {
       // Evening slot in two-post mode must trigger career sync regardless of day parity
       expect(careerStep.if).toContain('is_morning_slot');
       expect(careerStep.if).toContain('TWO_POSTS_PER_DAY');
+    });
+  });
+
+  describe('Cloud Scheduler trigger', () => {
+    let dailySyncSteps;
+    let slotStep;
+
+    beforeAll(() => {
+      dailySyncSteps = workflow.jobs['daily-sync'].steps;
+      slotStep = dailySyncSteps.find(s => s.id === 'slot');
+    });
+
+    test('workflow_dispatch declares a trigger input that defaults to manual', () => {
+      const trigger = workflow.on.workflow_dispatch.inputs.trigger;
+      expect(trigger.type).toBe('choice');
+      expect(trigger.default).toBe('manual');
+      expect(trigger.options).toEqual(['manual', 'cloud-scheduler']);
+    });
+
+    test('Determine slot step runs before Determine post priority', () => {
+      const priorityStep = dailySyncSteps.find(s => s.id === 'priority');
+      expect(slotStep).toBeDefined();
+      expect(dailySyncSteps.indexOf(slotStep)).toBeLessThan(dailySyncSteps.indexOf(priorityStep));
+    });
+
+    // The hour comes from when GitHub created the run (seconds after the dispatch), not from
+    // when the step starts, so a run that waits in the concurrency queue or is re-run later
+    // keeps its slot.
+    test('Determine slot step passes the schedule, trigger, and the run creation hour to scripts/determine-slot.sh', () => {
+      expect(slotStep.run).toContain('gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" --jq \'.created_at[11:13]\'');
+      expect(slotStep.run).toContain('scripts/determine-slot.sh "${GITHUB_EVENT_SCHEDULE}" "${DISPATCH_TRIGGER}" "${RUN_HOUR}"');
+      expect(slotStep.run).not.toContain('date -u +%H');
+      expect(slotStep.run).toContain('slot=${SLOT}');
+      expect(slotStep.run).toContain('$GITHUB_OUTPUT');
+    });
+
+    test('Determine slot step reads event values via env, not inline interpolation', () => {
+      expect(slotStep.env.GITHUB_EVENT_SCHEDULE).toBe('${{ github.event.schedule }}');
+      expect(slotStep.env.DISPATCH_TRIGGER).toBe('${{ inputs.trigger }}');
+      expect(slotStep.env.GH_TOKEN).toBe('${{ github.token }}');
+      expect(slotStep.run).not.toContain('${{');
+    });
+
+    test('daily-sync job can read its own run record to find the creation hour', () => {
+      expect(workflow.jobs['daily-sync'].permissions).toEqual({ contents: 'read', actions: 'read' });
+    });
+
+    test('no other step calls scripts/determine-slot.sh, so every step sees the same slot', () => {
+      const callers = dailySyncSteps.filter(s => (s.run || '').includes('scripts/determine-slot.sh'));
+      expect(callers).toEqual([slotStep]);
     });
   });
 
@@ -315,14 +359,9 @@ describe('daily-sync workflow', () => {
       expect(heartbeatStep['continue-on-error']).toBe(true);
     });
 
-    test('step runs src/daily-sync-heartbeat.js with the slot from scripts/determine-slot.sh', () => {
-      expect(heartbeatStep.run).toContain('node src/daily-sync-heartbeat.js');
-      expect(heartbeatStep.run).toContain('scripts/determine-slot.sh "${GITHUB_EVENT_SCHEDULE}"');
-    });
-
-    test('step passes github.event.schedule via env, not inline interpolation', () => {
-      expect(heartbeatStep.env && heartbeatStep.env.GITHUB_EVENT_SCHEDULE).toBe('${{ github.event.schedule }}');
-      expect(heartbeatStep.run).not.toContain('${{ github.event.schedule }}');
+    test('step runs src/daily-sync-heartbeat.js with the slot from the Determine slot step', () => {
+      expect(heartbeatStep.run).toBe('node src/daily-sync-heartbeat.js "${SLOT}"');
+      expect(heartbeatStep.env && heartbeatStep.env.SLOT).toBe('${{ steps.slot.outputs.slot }}');
     });
 
     test('step appears after Read credentials from GSM so DD_API_KEY is available', () => {
