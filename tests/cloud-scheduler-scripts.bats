@@ -19,7 +19,8 @@ setup() {
 #!/usr/bin/env bash
 echo "gcloud \$*" >> "$CALLS"
 if [ -n "\${GCLOUD_FAIL:-}" ] && [[ "\$*" == *"\$GCLOUD_FAIL"* ]]; then echo "simulated failure" >&2; exit 1; fi
-if [ -n "\${GCLOUD_MISSING:-}" ] && [[ "\$*" == *describe* ]] && [[ "\$*" == *"\$GCLOUD_MISSING"* ]]; then echo "NOT_FOUND" >&2; exit 1; fi
+if [ -n "\${GCLOUD_MISSING:-}" ] && [[ "\$*" == *describe* ]] && [[ "\$*" == *"\$GCLOUD_MISSING"* ]]; then echo "ERROR: (gcloud) NOT_FOUND: Resource not found" >&2; exit 1; fi
+if [ -n "\${GCLOUD_BINDING_ABSENT:-}" ] && [[ "\$*" == *remove-iam-policy-binding* ]] && [[ "\$*" == *"\$GCLOUD_BINDING_ABSENT"* ]]; then echo "ERROR: Policy binding with the specified principal, role, and condition not found!" >&2; exit 1; fi
 exit 0
 EOF
   chmod +x "$BIN/gcloud"
@@ -147,4 +148,32 @@ EOF
 @test "teardown fails when a delete fails" {
   GCLOUD_FAIL="workflows delete" run "$TEARDOWN"
   [ "$status" -ne 0 ]
+}
+
+@test "teardown fails instead of skipping when a lookup fails for a reason other than not found" {
+  GCLOUD_FAIL="scheduler jobs describe" run --separate-stderr "$TEARDOWN"
+  [ "$status" -ne 0 ]
+  [[ "$stderr" == *"simulated failure"* ]]
+  [[ "$output" != *"Done"* ]]
+  ! grep -q "workflows delete" "$CALLS"
+}
+
+@test "teardown fails when the service account lookup fails for another reason" {
+  GCLOUD_FAIL="service-accounts describe" run "$TEARDOWN"
+  [ "$status" -ne 0 ]
+  ! grep -q "service-accounts delete" "$CALLS"
+}
+
+@test "teardown continues when an IAM binding is already absent" {
+  GCLOUD_BINDING_ABSENT="secretmanager.secretAccessor" run "$TEARDOWN"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"already absent"* ]]
+  grep -q "projects remove-iam-policy-binding" "$CALLS"
+  grep -q "service-accounts delete" "$CALLS"
+}
+
+@test "teardown fails when removing an IAM binding fails for another reason" {
+  GCLOUD_FAIL="projects remove-iam-policy-binding" run "$TEARDOWN"
+  [ "$status" -ne 0 ]
+  ! grep -q "service-accounts delete" "$CALLS"
 }
