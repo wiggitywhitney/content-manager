@@ -39,6 +39,14 @@ describe('titledCategoryPosts', () => {
     expect(titledCategoryPosts(existing)).toEqual([]);
   });
 
+  test('counts a titled post once in each managed category it belongs to', () => {
+    const existing = makeExisting([
+      ['https://whitneylee.com/multi.html', { category: 'Photos', categories: ['Photos', 'Blog', 'Guest'], name: 'Two hats', published: '2026-12-01T12:00:00+00:00' }],
+    ]);
+    const posts = titledCategoryPosts(existing);
+    expect(posts.map(p => p.category)).toEqual(['Blog', 'Guest']);
+  });
+
   test('throws on a titled managed post with an unparseable publish date', () => {
     const existing = makeExisting([
       ['https://whitneylee.com/e.html', { category: 'Blog', name: 'Bad date', published: 'not-a-date' }],

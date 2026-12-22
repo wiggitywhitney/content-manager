@@ -697,6 +697,7 @@ async function queryMicroblogPosts() {
         allPosts.set(postUrl, {
           content: post.properties?.content?.[0] || '',
           category: post.properties?.category?.[0] || '',
+          categories: post.properties?.category || [],
           published: post.properties?.published?.[0] || '',
           name: post.properties?.name?.[0] || ''
         });

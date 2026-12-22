@@ -366,20 +366,24 @@ const MANAGED_CATEGORIES = ['Podcast', 'Video', 'Blog', 'Presentations', 'Guest'
  * Select the titled posts in a managed category from Micro.blog's post list.
  * The sync never sends a title when it creates a post, so these are posts written
  * by hand on Micro.blog, which have no spreadsheet row.
- * @param {Map<string, {category: string, name?: string, published: string}>} existingPosts - Post URL -> post data from queryMicroblogPosts
+ * @param {Map<string, {category: string, categories?: string[], name?: string, published: string}>} existingPosts - Post URL -> post data from queryMicroblogPosts
  * @returns {Array<{url: string, category: string, date: Date}>}
  * @throws {Error} When a selected post has an unparseable publish date
  */
 function titledCategoryPosts(existingPosts) {
   const posts = [];
   for (const [url, post] of existingPosts.entries()) {
-    if (!MANAGED_CATEGORIES.includes(post.category)) continue;
     if ((post.name || '').trim() === '') continue;
+    // A post can have several categories; count it once in each managed one
+    const categories = (post.categories || [post.category]).filter(c => MANAGED_CATEGORIES.includes(c));
+    if (categories.length === 0) continue;
     const date = new Date(post.published);
     if (Number.isNaN(date.getTime())) {
       throw new Error(`Titled post has an invalid publish date (${post.published}): ${url}`);
     }
-    posts.push({ url, category: post.category, date });
+    for (const category of categories) {
+      posts.push({ url, category, date });
+    }
   }
   return posts;
 }
