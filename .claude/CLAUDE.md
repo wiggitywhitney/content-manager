@@ -149,14 +149,21 @@ The `daily-sync` job sends two Datadog gauges on every run that reaches the `Det
 | `content_manager.daily_sync.heartbeat` | `src/daily-sync-heartbeat.js` (`Emit daily-sync heartbeat metric` step) | `1`, tagged `service:content-manager` and `slot:<morning\|midday\|evening\|manual>` |
 | `content_manager.linkedin.token_days_until_expiry` | `checkTokenExpiry` in `src/post-linkedin.js` (`Emit LinkedIn token expiry metric` step) | Days until the LinkedIn token expires |
 
-Both skip sending when `DD_API_KEY` is unset, and a failed Datadog request only logs a warning. `DD_API_KEY` comes from the `Read credentials from GSM` step, which exports it before reading the LinkedIn secrets. The token metric step fails the run when `LINKEDIN_TOKEN_EXPIRES_AT` is missing or not a millisecond timestamp, because the token monitor does not alert on missing data. GitHub's failed-run email is what reports a broken expiry secret, and later steps, including the heartbeat, still run.
+Both skip sending when `DD_API_KEY` is unset, and a failed Datadog request only logs a warning. `DD_API_KEY` comes from the `Read credentials from GSM` step, which exports it before reading the LinkedIn secrets. The token metric step fails the run when `LINKEDIN_TOKEN_EXPIRES_AT` is missing or not a millisecond timestamp, because the token monitor does not alert on missing data. The `daily-sync failure` monitor and GitHub's failed-run email report a broken expiry secret, and later steps, including the heartbeat, still run.
 
-Two monitors watch them, and each has one job:
+Three monitors cover the workflow, and each has one job:
 
 | Monitor | Definition | Alerts when |
 |---|---|---|
-| `content-manager: daily-sync liveness` | `datadog/monitors/daily-sync-liveness.json` | No heartbeat for 26 hours (`no_data_timeframe: 1560`): GitHub dropped or delayed the scheduled runs, or every run failed before the priority step |
-| `content-manager: LinkedIn token expiry warning` (ID 295791590) | `datadog/monitors/linkedin-token-expiry.json` | The token has under 30 days (warning) or under 21 days (critical) left. It does not alert on missing data. |
+| `content-manager: daily-sync failure` (ID 295791529) | `datadog/monitors/daily-sync-failure.json` | A `Daily Content Sync` job failed and its forwarded GitHub Actions logs (`source:github`) contain error lines. The email links to the failed job and attaches up to 10 matching log lines. |
+| `content-manager: daily-sync liveness` (ID 332471567) | `datadog/monitors/daily-sync-liveness.json` | No heartbeat for 26 hours (`no_data_timeframe: 1560`): GitHub dropped or delayed the scheduled runs, or every run failed before the priority step |
+| `content-manager: LinkedIn token expired` (ID 295791590) | `datadog/monitors/linkedin-token-expiry.json` | The token has expired. It repeats once a day until the token is refreshed, gives no advance warning, and does not alert on missing data. |
+
+Rules for every monitor definition (`tests/datadog-monitors.test.js` checks them):
+- Notify only `@wiggitywhitney@gmail.com`.
+- Send no "Recovered" emails. Put the whole message, recipient included, inside one conditional block (`{{#is_alert}}` or `{{#is_no_data}}`). Datadog emails any recipient outside a block on every state change, including recovery.
+- Keep the token threshold at `< 0`, not `<= 0`. The metric is rounded down, so 0 means the token still has up to 24 hours left.
+- Do not replace the failure monitor's attached log lines (`enable_logs_sample`) with `{{log.message}}`. That variable shows only the newest matching line, which is the generic `Process completed with exit code 1`.
 
 The committed JSON files are the source of truth. Edit the file, then apply it:
 

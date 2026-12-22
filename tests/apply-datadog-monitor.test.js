@@ -128,14 +128,12 @@ describe('committed monitor definitions', () => {
   const monitorsDir = path.join(__dirname, '../datadog/monitors');
   const load = (name) => JSON.parse(fs.readFileSync(path.join(monitorsDir, name), 'utf8'));
 
-  test('liveness monitor alerts on 26 hours without a heartbeat and notifies both addresses', () => {
+  test('liveness monitor alerts on 26 hours without a heartbeat', () => {
     const monitor = load('daily-sync-liveness.json');
     expect(monitor.query).toContain('content_manager.daily_sync.heartbeat');
     expect(monitor.options.notify_no_data).toBe(true);
     expect(monitor.options.no_data_timeframe).toBe(1560);
     expect(monitor.message).toContain('https://github.com/wiggitywhitney/content-manager/actions/workflows/daily-sync.yml');
-    expect(monitor.message).toContain('@whitney.lee@datadoghq.com');
-    expect(monitor.message).toContain('@wiggitywhitney@gmail.com');
   });
 
   test('token monitor targets monitor 295791590, keeps a recent value all day, and does not alert on no data', () => {
@@ -144,10 +142,7 @@ describe('committed monitor definitions', () => {
     expect(monitor.query).toMatch(/^min\(last_1d\):min:content_manager\.linkedin\.token_days_until_expiry/);
     expect(monitor.options.notify_no_data).toBe(false);
     expect(monitor.message).not.toContain('is_no_data');
-    expect(monitor.message).toContain('{{#is_recovery}}');
     // Without -i, vals exec drops PATH and a Homebrew node is not found
     expect(monitor.message).toContain('vals exec -i -f .vals.yaml -- node src/linkedin-oauth-setup.js');
-    expect(monitor.message).toContain('@whitney.lee@datadoghq.com');
-    expect(monitor.message).toContain('@wiggitywhitney@gmail.com');
   });
 });
