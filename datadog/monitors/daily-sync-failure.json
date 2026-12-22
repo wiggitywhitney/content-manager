@@ -1,0 +1,21 @@
+{
+  "id": 295791529,
+  "name": "content-manager: daily-sync failure",
+  "type": "log alert",
+  "query": "logs(\"source:github @ci.pipeline.name:\\\"Daily Content Sync\\\" @git.repository.id_v2:\\\"github.com/wiggitywhitney/content-manager\\\" @ci.status:error (status:error OR \\\"Failed to\\\" OR \\\"ERROR\\\") -\\\"Skipped -\\\" -\\\"PROBE=\\\"\").index(\"*\").rollup(\"count\").last(\"15m\") > 0",
+  "message": "{{#is_alert}}\nA Daily Content Sync run failed. The error lines from its log are below. \"Process completed with exit code 1\" only marks the step that failed; the other lines say why.\n\nFailed job:\n{{log.attributes.ci.job.url}}\n\nDo not re-run the workflow without first checking whether a post already went out today. A re-run can post to social platforms.\n\n@wiggitywhitney@gmail.com\n{{/is_alert}}",
+  "tags": [
+    "service:content-manager"
+  ],
+  "options": {
+    "thresholds": {
+      "critical": 0
+    },
+    "enable_logs_sample": true,
+    "notify_no_data": false,
+    "notify_audit": false,
+    "new_host_delay": 300,
+    "include_tags": true,
+    "groupby_simple_monitor": false
+  }
+}
