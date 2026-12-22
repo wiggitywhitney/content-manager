@@ -1,0 +1,21 @@
+{
+  "id": 295791529,
+  "name": "content-manager: partial post failure",
+  "type": "log alert",
+  "query": "logs(\"source:github \\\"Failed to post\\\"\").index(\"*\").rollup(\"count\").last(\"5m\") > 0",
+  "message": "One or more social platform posts failed during the daily-sync run. Check GitHub Actions logs for details: https://github.com/wiggitywhitney/content-manager/actions\n\n@whitney.lee@datadoghq.com @wiggitywhitney@gmail.com",
+  "tags": [
+    "service:content-manager"
+  ],
+  "options": {
+    "thresholds": {
+      "critical": 0.0
+    },
+    "notify_no_data": false,
+    "renotify_interval": 0,
+    "notify_audit": false,
+    "new_host_delay": 300,
+    "include_tags": true,
+    "groupby_simple_monitor": false
+  }
+}
