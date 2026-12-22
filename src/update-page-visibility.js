@@ -1,6 +1,9 @@
+// ABOUTME: Shows or hides each category page in the whitneylee.com menu, based on how recently the category had a post.
+// ABOUTME: Counts spreadsheet rows plus titled posts written by hand on Micro.blog, then updates pages over XML-RPC.
 const { google } = require('googleapis');
 const https = require('https');
 const { CATEGORY_PAGES } = require('./config/category-pages');
+const { queryMicroblogPosts } = require('./sync-content');
 
 // ============================================================================
 // Configuration
@@ -357,13 +360,42 @@ function validateContent(content) {
 // Category Activity Calculation
 // ============================================================================
 
+const MANAGED_CATEGORIES = ['Podcast', 'Video', 'Blog', 'Presentations', 'Guest'];
+
+/**
+ * Select the titled posts in a managed category from Micro.blog's post list.
+ * The sync never sends a title when it creates a post, so these are posts written
+ * by hand on Micro.blog, which have no spreadsheet row.
+ * @param {Map<string, {category: string, categories?: string[], name?: string, published: string}>} existingPosts - Post URL -> post data from queryMicroblogPosts
+ * @returns {Array<{url: string, category: string, date: Date}>}
+ * @throws {Error} When a selected post has an unparseable publish date
+ */
+function titledCategoryPosts(existingPosts) {
+  const posts = [];
+  for (const [url, post] of existingPosts.entries()) {
+    if ((post.name || '').trim() === '') continue;
+    // A post can have several categories; count it once in each managed one
+    const categories = (post.categories || [post.category]).filter(c => MANAGED_CATEGORIES.includes(c));
+    if (categories.length === 0) continue;
+    const date = new Date(post.published);
+    if (Number.isNaN(date.getTime())) {
+      throw new Error(`Titled post has an invalid publish date (${post.published}): ${url}`);
+    }
+    for (const category of categories) {
+      posts.push({ url, category, date });
+    }
+  }
+  return posts;
+}
+
 /**
  * Calculate last post date and activity status for each category
  * Uses today's date from OS to determine if categories are inactive (6+ months)
  * @param {Array} validRows - Array of validated content rows
+ * @param {Array<{url: string, category: string, date: Date}>} [titledPosts] - Hand-written posts from titledCategoryPosts
  * @returns {Object} - Activity data by category
  */
-function calculateCategoryActivity(validRows) {
+function calculateCategoryActivity(validRows, titledPosts = []) {
   const activity = {};
   const today = new Date(); // Get today's date from OS
   const INACTIVE_THRESHOLD_DAYS = 180; // 6 months
@@ -404,6 +436,18 @@ function calculateCategoryActivity(validRows) {
     }
   }
 
+  // Titled posts written by hand on Micro.blog count the same way as spreadsheet rows
+  for (const post of titledPosts) {
+    const entry = activity[post.category];
+    if (!entry) continue;
+
+    entry.postCount++;
+    if (!entry.lastPostDate || post.date > entry.lastPostDate) {
+      entry.lastPostDate = post.date;
+      entry.lastPostDateString = `${post.date.toISOString().slice(0, 10)} (titled post ${post.url})`;
+    }
+  }
+
   // Calculate days since last post and inactive status
   for (const category in activity) {
     if (activity[category].lastPostDate) {
@@ -427,7 +471,7 @@ function calculateCategoryActivity(validRows) {
 /**
  * Main function - update page visibility based on category activity
  * Algorithm:
- * 1. Read Google Sheets to get all posts with Type and Date
+ * 1. Read Google Sheets to get all posts with Type and Date, and Micro.blog for titled posts written by hand
  * 2. Get today's date from OS
  * 3. Calculate which categories are inactive (6+ months since last post)
  * 4. Make 5 XML-RPC calls to update page visibility on Micro.blog
@@ -482,8 +526,13 @@ async function updatePageVisibility() {
 
     log(`Validated ${validRows.length} content rows`);
 
-    // Calculate category activity (compares spreadsheet dates to today's date from OS)
-    const categoryActivity = calculateCategoryActivity(validRows);
+    // Titled posts written by hand on Micro.blog have no spreadsheet row, so read them from Micro.blog
+    log('Reading posts from Micro.blog to find titled posts written by hand');
+    const titledPosts = titledCategoryPosts(await queryMicroblogPosts());
+    log(`Found ${titledPosts.length} titled posts in managed categories`);
+
+    // Calculate category activity (compares post dates to today's date from OS)
+    const categoryActivity = calculateCategoryActivity(validRows, titledPosts);
 
     log('\n' + '='.repeat(60));
     log('Category Activity Status');
@@ -593,4 +642,4 @@ if (require.main === module) {
   updatePageVisibility();
 }
 
-module.exports = { updatePageVisibility };
+module.exports = { updatePageVisibility, calculateCategoryActivity, titledCategoryPosts };

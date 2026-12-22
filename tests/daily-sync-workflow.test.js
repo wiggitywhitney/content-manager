@@ -404,4 +404,12 @@ describe('daily-sync workflow', () => {
       expect(step.env && step.env.LINKEDIN_PERSON_URN).toBeUndefined();
     });
   });
+
+  describe('Update page visibility step', () => {
+    // The step counts titled posts written by hand on Micro.blog, which it reads through Micropub
+    test('passes the Micro.blog app token so the step can read posts', () => {
+      const step = workflow.jobs['daily-sync'].steps.find(s => s.name === 'Update page visibility');
+      expect(step.env.MICROBLOG_APP_TOKEN).toBe('${{ secrets.MICROBLOG_APP_TOKEN }}');
+    });
+  });
 });

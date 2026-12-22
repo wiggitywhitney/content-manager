@@ -295,7 +295,7 @@ describe('queryMicroblogPosts', () => {
       ok: true,
       json: async () => ({
         items: [
-          { properties: { url: ['https://whitneylee.com/titled.html'], name: ['My Essay'], category: ['Blog'], content: ['body'] } },
+          { properties: { url: ['https://whitneylee.com/titled.html'], name: ['My Essay'], category: ['Photos', 'Blog'], content: ['body'] } },
           { properties: { url: ['https://whitneylee.com/untitled.html'], category: ['Podcast'], content: ['link'] } },
         ],
       }),
@@ -303,5 +303,8 @@ describe('queryMicroblogPosts', () => {
     const posts = await queryMicroblogPosts();
     expect(posts.get('https://whitneylee.com/titled.html').name).toBe('My Essay');
     expect(posts.get('https://whitneylee.com/untitled.html').name).toBe('');
+    expect(posts.get('https://whitneylee.com/titled.html').categories).toEqual(['Photos', 'Blog']);
+    expect(posts.get('https://whitneylee.com/titled.html').category).toBe('Photos');
+    expect(posts.get('https://whitneylee.com/untitled.html').categories).toEqual(['Podcast']);
   });
 });
