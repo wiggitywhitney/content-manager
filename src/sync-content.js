@@ -697,7 +697,8 @@ async function queryMicroblogPosts() {
         allPosts.set(postUrl, {
           content: post.properties?.content?.[0] || '',
           category: post.properties?.category?.[0] || '',
-          published: post.properties?.published?.[0] || ''
+          published: post.properties?.published?.[0] || '',
+          name: post.properties?.name?.[0] || ''
         });
         log(`Mapped post: ${postUrl}`, 'DEBUG');
       } else {
@@ -889,6 +890,32 @@ async function updateMicroblogPost(postUrl, changes) {
     const errorText = await response.text();
     throw new Error(`Micropub update failed (${response.status}): ${errorText}`);
   }
+}
+
+const MANAGED_CATEGORIES = ['Podcast', 'Video', 'Blog', 'Presentations', 'Guest'];
+
+/**
+ * Find posts the sync should delete because no spreadsheet row points to them.
+ *
+ * Only posts in a managed category are candidates, so uncategorized personal posts
+ * (photos, book mentions, etc.) are never touched. Titled posts are also kept: the
+ * sync never sends a title when it creates a post, so a title marks a post written
+ * by hand on Micro.blog, such as a blog article given the Blog category.
+ *
+ * @param {Map<string, {category: string, name?: string}>} existingPosts - Post URL -> post data from queryMicroblogPosts
+ * @param {Set<string>} knownUrls - Post URLs recorded in the spreadsheet tabs
+ * @returns {{checked: number, orphaned: Array, protectedTitled: Array}} Managed-category count, posts to delete, and titled posts kept
+ */
+function findOrphanedPosts(existingPosts, knownUrls) {
+  const categorized = Array.from(existingPosts.entries())
+    .filter(([, post]) => MANAGED_CATEGORIES.includes(post.category));
+  const notInSpreadsheet = categorized.filter(([url]) => !knownUrls.has(url));
+  const isTitled = ([, post]) => (post.name || '').trim() !== '';
+  return {
+    checked: categorized.length,
+    orphaned: notInSpreadsheet.filter(entry => !isTitled(entry)),
+    protectedTitled: notInSpreadsheet.filter(isTitled),
+  };
 }
 
 /**
@@ -1606,18 +1633,8 @@ async function syncContent() {
     // Delete Detection & Removal
     // ========================================================================
 
-    const MANAGED_CATEGORIES = ['Podcast', 'Video', 'Blog', 'Presentations', 'Guest'];
-
-    // Filter existingPosts to only posts with our managed categories
-    // This prevents deletion of uncategorized personal posts (photos, book mentions, etc.)
-    const categorizedPosts = Array.from(existingPosts.entries()).filter(([url, post]) => {
-      return MANAGED_CATEGORIES.includes(post.category);
-    });
-
     log(`\nChecking for orphaned posts (exist in Micro.blog but not in spreadsheet)...`);
     log(`Total posts in Micro.blog: ${existingPosts.size}`, 'DEBUG');
-    log(`Posts with managed categories: ${categorizedPosts.length}`, 'DEBUG');
-    log(`Uncategorized posts (ignored): ${existingPosts.size - categorizedPosts.length}`, 'DEBUG');
 
     // Build set of all known post URLs from Sheet1 (the active sync tab)
     const spreadsheetUrls = new Set(
@@ -1648,16 +1665,17 @@ async function syncContent() {
 
     log(`Posts in spreadsheet (both tabs): ${spreadsheetUrls.size}`, 'DEBUG');
 
-    // Find orphaned posts: exist in Micro.blog but not in spreadsheet
-    const orphanedPosts = categorizedPosts.filter(([url, post]) => {
-      return !spreadsheetUrls.has(url);
-    });
+    const { checked, orphaned: orphanedPosts, protectedTitled } = findOrphanedPosts(existingPosts, spreadsheetUrls);
 
+    log(`Posts with managed categories: ${checked}`, 'DEBUG');
+    for (const [url] of protectedTitled) {
+      log(`Keeping titled post not in spreadsheet (written by hand): ${url}`, 'INFO');
+    }
     log(`Orphaned posts to delete: ${orphanedPosts.length}`, 'INFO');
 
     // Track deletion statistics
     const deleteStats = {
-      checked: categorizedPosts.length,
+      checked,
       orphaned: orphanedPosts.length,
       attempted: 0,
       successful: 0,
@@ -1895,6 +1913,7 @@ module.exports = {
   // Exported for unit testing
   parseRow,
   queryMicroblogPosts,
+  findOrphanedPosts,
   detectChanges,
   parseDateToISO,
   normalizeTimestamp,

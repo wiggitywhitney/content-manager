@@ -1,7 +1,8 @@
-// ABOUTME: Unit tests for sync-content.js — covers parseRow highlight column parsing, needsImage logic, detectChanges, and runAboutPageUpdate integration.
+// ABOUTME: Unit tests for sync-content.js — covers parseRow highlight column parsing, needsImage logic, detectChanges, runAboutPageUpdate integration,
+// ABOUTME: and orphan detection (which posts the sync may delete).
 'use strict';
 
-const { parseRow, runAboutPageUpdate, needsImage, detectChanges } = require('../src/sync-content');
+const { parseRow, runAboutPageUpdate, needsImage, detectChanges, findOrphanedPosts, queryMicroblogPosts } = require('../src/sync-content');
 
 // Minimal valid row fixture (columns A-I, no highlight columns)
 function makeRow({ name = 'Test Talk', type = 'Podcast', show = 'SDI', date = '1/1/2026',
@@ -216,5 +217,91 @@ describe('detectChanges', () => {
     const oldContent = '🌩️ Thunder: [Old Title](https://youtu.be/abc)\n\n<img src="https://whitneylee.com/uploads/thumb.jpg">';
     const { needsRegeneration } = detectChanges(baseRow, makePost(oldContent));
     expect(needsRegeneration).toBe(true);
+  });
+});
+
+describe('findOrphanedPosts', () => {
+  function makeExisting(entries) {
+    return new Map(entries.map(([url, post]) => [url, { content: '', published: '', name: '', ...post }]));
+  }
+
+  test('returns an untitled managed-category post whose URL is in no spreadsheet tab', () => {
+    const existing = makeExisting([
+      ['https://whitneylee.com/2026/01/01/sdi-old.html', { category: 'Podcast' }],
+    ]);
+    const { orphaned } = findOrphanedPosts(existing, new Set());
+    expect(orphaned.map(([url]) => url)).toEqual(['https://whitneylee.com/2026/01/01/sdi-old.html']);
+  });
+
+  test('does not return a managed-category post whose URL is in the spreadsheet', () => {
+    const url = 'https://whitneylee.com/2026/01/01/sdi-kept.html';
+    const existing = makeExisting([[url, { category: 'Video' }]]);
+    const { orphaned } = findOrphanedPosts(existing, new Set([url]));
+    expect(orphaned).toEqual([]);
+  });
+
+  test('does not return an uncategorized post', () => {
+    const existing = makeExisting([
+      ['https://whitneylee.com/2026/01/01/photo.html', { category: '' }],
+    ]);
+    const { orphaned, checked } = findOrphanedPosts(existing, new Set());
+    expect(orphaned).toEqual([]);
+    expect(checked).toBe(0);
+  });
+
+  test('does not return a titled Blog post written by hand, and reports it as protected', () => {
+    const url = 'https://whitneylee.com/2026/12/17/autoscaling-inference-on-gpus-in.html';
+    const existing = makeExisting([
+      [url, { category: 'Blog', name: 'Autoscaling Inference on GPUs in Kubernetes' }],
+    ]);
+    const { orphaned, protectedTitled } = findOrphanedPosts(existing, new Set());
+    expect(orphaned).toEqual([]);
+    expect(protectedTitled.map(([u]) => u)).toEqual([url]);
+  });
+
+  test('treats a whitespace-only title as untitled', () => {
+    const url = 'https://whitneylee.com/2026/01/01/blank-title.html';
+    const existing = makeExisting([[url, { category: 'Blog', name: '   ' }]]);
+    const { orphaned, protectedTitled } = findOrphanedPosts(existing, new Set());
+    expect(orphaned.map(([u]) => u)).toEqual([url]);
+    expect(protectedTitled).toEqual([]);
+  });
+
+  test('counts every managed-category post as checked, titled or not', () => {
+    const existing = makeExisting([
+      ['https://whitneylee.com/a.html', { category: 'Blog', name: 'Hand-written' }],
+      ['https://whitneylee.com/b.html', { category: 'Guest' }],
+      ['https://whitneylee.com/c.html', { category: 'Presentations' }],
+    ]);
+    const { checked, orphaned } = findOrphanedPosts(existing, new Set(['https://whitneylee.com/c.html']));
+    expect(checked).toBe(3);
+    expect(orphaned.map(([u]) => u)).toEqual(['https://whitneylee.com/b.html']);
+  });
+});
+
+describe('queryMicroblogPosts', () => {
+  const originalFetch = global.fetch;
+  const originalToken = process.env.MICROBLOG_APP_TOKEN;
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+    if (originalToken === undefined) delete process.env.MICROBLOG_APP_TOKEN;
+    else process.env.MICROBLOG_APP_TOKEN = originalToken;
+  });
+
+  test('maps each post title from properties.name, and an empty string when the post has none', async () => {
+    process.env.MICROBLOG_APP_TOKEN = 'test-token';
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        items: [
+          { properties: { url: ['https://whitneylee.com/titled.html'], name: ['My Essay'], category: ['Blog'], content: ['body'] } },
+          { properties: { url: ['https://whitneylee.com/untitled.html'], category: ['Podcast'], content: ['link'] } },
+        ],
+      }),
+    });
+    const posts = await queryMicroblogPosts();
+    expect(posts.get('https://whitneylee.com/titled.html').name).toBe('My Essay');
+    expect(posts.get('https://whitneylee.com/untitled.html').name).toBe('');
   });
 });
