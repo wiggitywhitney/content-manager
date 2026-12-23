@@ -146,6 +146,7 @@ describe('fetchThumbnail — direct image URLs', () => {
     const FAKE_IMAGE_BYTES = Buffer.from('fake-jpeg-data');
     global.fetch.mockResolvedValueOnce({
       ok: true,
+      headers: new Headers({ 'content-type': 'image/jpeg' }),
       arrayBuffer: () => Promise.resolve(FAKE_IMAGE_BYTES.buffer),
     });
 
@@ -159,6 +160,7 @@ describe('fetchThumbnail — direct image URLs', () => {
     const RAW_PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47]); // PNG magic bytes
     global.fetch.mockResolvedValueOnce({
       ok: true,
+      headers: new Headers({ 'content-type': 'image/png' }),
       arrayBuffer: () => Promise.resolve(RAW_PNG_BYTES.buffer),
     });
 
@@ -180,6 +182,117 @@ describe('fetchThumbnail — direct image URLs', () => {
       fetchThumbnail('https://raw.githubusercontent.com/wiggitywhitney/board-notes/main/thunder/ep19/board.png')
     ).rejects.toThrow('Failed to fetch image (403)');
     expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('fetchThumbnail — web pages', () => {
+  const PAGE_URL = 'https://www.example.com/episodes/377/';
+  const IMAGE_URL = 'https://www.example.com/img/377-social.jpg';
+  const PAGE_IMAGE_BYTES = Buffer.from('page-image-data');
+  const CONVERTED_BYTES = Buffer.from('converted-jpeg-data');
+  let sharpMock;
+
+  const htmlResponse = (headTags, { contentType = 'text/html; charset=UTF-8', url = PAGE_URL } = {}) => ({
+    ok: true,
+    url,
+    headers: new Headers({ 'content-type': contentType }),
+    text: () => Promise.resolve(`<!DOCTYPE html><html><head>${headTags}</head><body></body></html>`),
+  });
+
+  const imageResponse = () => ({
+    ok: true,
+    headers: new Headers({ 'content-type': 'image/jpeg' }),
+    arrayBuffer: () => Promise.resolve(PAGE_IMAGE_BYTES),
+  });
+
+  beforeEach(() => {
+    global.fetch = jest.fn();
+    sharpMock = require('sharp');
+    sharpMock.mockReset();
+    sharpMock.mockReturnValue({
+      resize: jest.fn().mockReturnThis(),
+      jpeg: jest.fn().mockReturnThis(),
+      toBuffer: jest.fn().mockResolvedValue(CONVERTED_BYTES),
+    });
+  });
+
+  afterEach(() => {
+    delete global.fetch;
+  });
+
+  test.each([
+    ['property before content', `<meta property="og:image" content="${IMAGE_URL}">`, IMAGE_URL],
+    ['content before property', `<meta content="${IMAGE_URL}" property="og:image" />`, IMAGE_URL],
+    ['single-quoted attributes', `<meta property='og:image' content='${IMAGE_URL}'>`, IMAGE_URL],
+    ['unquoted attributes', `<meta property=og:image content=${IMAGE_URL}>`, IMAGE_URL],
+    ['uppercase tag and attributes', `<META PROPERTY="og:image" CONTENT="${IMAGE_URL}">`, IMAGE_URL],
+    ['attributes split across lines', `<meta\n  property="og:image"\n  content="${IMAGE_URL}"\n>`, IMAGE_URL],
+    [
+      'og:image:width and twitter:image listed first',
+      `<meta property="og:image:width" content="1200"><meta name="twitter:image" content="/twitter.jpg"><meta property="og:image" content="${IMAGE_URL}">`,
+      IMAGE_URL,
+    ],
+    [
+      'several og:image tags (uses the first)',
+      `<meta property="og:image" content="${IMAGE_URL}"><meta property="og:image" content="/second.jpg">`,
+      IMAGE_URL,
+    ],
+    ['root-relative image URL', '<meta property="og:image" content="/img/377-social.jpg">', IMAGE_URL],
+    ['path-relative image URL', '<meta property="og:image" content="cover.jpg">', `${PAGE_URL}cover.jpg`],
+    ['protocol-relative image URL', '<meta property="og:image" content="//cdn.example.com/a.jpg">', 'https://cdn.example.com/a.jpg'],
+    ['named entity', '<meta property="og:image" content="/i?w=1200&amp;h=628">', 'https://www.example.com/i?w=1200&h=628'],
+    ['decimal and hex entities', '<meta property="og:image" content="/i?w=1200&#38;h=628&#x26;q=9">', 'https://www.example.com/i?w=1200&h=628&q=9'],
+    ['double-escaped entity (decoded once)', '<meta property="og:image" content="/i?a=1&amp;#38;b">', 'https://www.example.com/i?a=1&#38;b'],
+  ])('fetches og:image and converts it to JPEG: %s', async (_name, headTags, expectedImageUrl) => {
+    global.fetch.mockResolvedValueOnce(htmlResponse(headTags)).mockResolvedValueOnce(imageResponse());
+
+    const result = await fetchThumbnail(PAGE_URL);
+
+    expect(global.fetch.mock.calls).toEqual([[PAGE_URL], [expectedImageUrl]]);
+    expect(sharpMock).toHaveBeenCalledTimes(1);
+    expect(sharpMock).toHaveBeenCalledWith(PAGE_IMAGE_BYTES);
+    expect(result).toEqual(CONVERTED_BYTES);
+  });
+
+  test('recognizes an HTML content type regardless of case', async () => {
+    global.fetch
+      .mockResolvedValueOnce(htmlResponse(`<meta property="og:image" content="${IMAGE_URL}">`, { contentType: 'Text/HTML' }))
+      .mockResolvedValueOnce(imageResponse());
+
+    expect(await fetchThumbnail(PAGE_URL)).toEqual(CONVERTED_BYTES);
+  });
+
+  test('resolves a relative image URL against the final URL after a redirect', async () => {
+    global.fetch
+      .mockResolvedValueOnce(
+        htmlResponse('<meta property="og:image" content="/img/a.jpg">', { url: 'https://new.example.org/post/' })
+      )
+      .mockResolvedValueOnce(imageResponse());
+
+    await fetchThumbnail(PAGE_URL);
+
+    expect(global.fetch).toHaveBeenNthCalledWith(2, 'https://new.example.org/img/a.jpg');
+  });
+
+  test.each([
+    ['no og:image tag', '<meta property="og:title" content="Episode 377">'],
+    ['an empty og:image', '<meta property="og:image" content="">'],
+    ['an og:image tag with no content', '<meta property="og:image">'],
+  ])('throws an error naming the page URL when the page has %s', async (_name, headTags) => {
+    global.fetch.mockResolvedValueOnce(htmlResponse(headTags));
+
+    await expect(fetchThumbnail(PAGE_URL)).rejects.toThrow(`No og:image found on page: ${PAGE_URL}`);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(sharpMock).not.toHaveBeenCalled();
+  });
+
+  test('throws an error naming the image URL and status when the og:image fetch fails', async () => {
+    global.fetch
+      .mockResolvedValueOnce(htmlResponse(`<meta property="og:image" content="${IMAGE_URL}">`))
+      .mockResolvedValueOnce({ ok: false, status: 404 });
+
+    await expect(fetchThumbnail(PAGE_URL)).rejects.toThrow(`Failed to fetch image (404): ${IMAGE_URL}`);
+    expect(sharpMock).not.toHaveBeenCalled();
   });
 });
 

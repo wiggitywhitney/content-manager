@@ -1,5 +1,5 @@
-// ABOUTME: Fetches thumbnail images for YouTube videos, SDI podcast episodes, and direct image URLs.
-// ABOUTME: YouTube: tries maxresdefault.jpg first, falls back to hqdefault.jpg. SDI: parses RSS feed. Direct URLs: converts to JPEG.
+// ABOUTME: Fetches thumbnail images for YouTube videos, SDI podcast episodes, web pages, and direct image URLs.
+// ABOUTME: YouTube: tries maxresdefault.jpg first, falls back to hqdefault.jpg. SDI: parses RSS feed. Web pages: converts the og:image to JPEG. Direct URLs: converts to JPEG.
 
 'use strict';
 
@@ -45,9 +45,10 @@ function extractVideoId(youtubeUrl) {
  * throws on other failures.
  * For SDI episode URLs: parses the SDI RSS feed to find the episode artwork,
  * returns null (with console.warn) on RSS fetch failure or missing episode.
- * For any other URL: fetches the URL directly, throws on non-200.
+ * For any other URL: fetches the URL directly, throws on non-200. If the response is an
+ * HTML page, fetches the page's og:image instead, and throws if the page doesn't have one.
  *
- * @param {string} url - YouTube video URL, SDI episode URL, or direct image URL
+ * @param {string} url - YouTube video URL, SDI episode URL, web page URL, or direct image URL
  * @returns {Promise<Buffer|null>} Image bytes as a Buffer, or null if SDI lookup fails
  */
 async function fetchThumbnail(url) {
@@ -83,12 +84,79 @@ async function fetchThumbnail(url) {
     throw new Error(`Invalid URL: ${url}`);
   }
 
+  let res = await fetchImage(url);
+  if (isHtmlResponse(res)) {
+    const ogImage = extractOgImage(await res.text());
+    if (!ogImage) {
+      throw new Error(`No og:image found on page: ${url}`);
+    }
+    // res.url is the final URL after redirects, which relative image URLs resolve against
+    res = await fetchImage(new URL(ogImage, res.url).href);
+  }
+  const rawBuffer = Buffer.from(await res.arrayBuffer());
+  return convertToJpeg(rawBuffer);
+}
+
+/**
+ * Fetch a URL, throwing an error that names the URL and status on non-200.
+ *
+ * @param {string} url
+ * @returns {Promise<Response>}
+ */
+async function fetchImage(url) {
   const res = await fetch(url);
   if (!res.ok) {
     throw new Error(`Failed to fetch image (${res.status}): ${url}`);
   }
-  const rawBuffer = Buffer.from(await res.arrayBuffer());
-  return convertToJpeg(rawBuffer);
+  return res;
+}
+
+/**
+ * Returns true if the response's content type is HTML.
+ *
+ * @param {Response} res
+ * @returns {boolean}
+ */
+function isHtmlResponse(res) {
+  return /^text\/html\b/i.test(res.headers.get('content-type') ?? '');
+}
+
+/**
+ * Find the first non-empty og:image URL in a page's meta tags.
+ *
+ * @param {string} html
+ * @returns {string|null} The URL as written on the page (possibly relative), with HTML entities decoded
+ */
+function extractOgImage(html) {
+  for (const [tag] of html.matchAll(/<meta\s(?:"[^"]*"|'[^']*'|[^>"'])*>/gi)) {
+    const attributes = {};
+    for (const [, name, doubleQuoted, singleQuoted, unquoted] of tag.matchAll(
+      /([^\s=>"'/]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g
+    )) {
+      attributes[name.toLowerCase()] = doubleQuoted ?? singleQuoted ?? unquoted;
+    }
+    const content = attributes.content?.trim();
+    if (attributes.property?.toLowerCase() === 'og:image' && content) {
+      return decodeHtmlEntities(content);
+    }
+  }
+  return null;
+}
+
+const NAMED_ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+
+/**
+ * Decode the HTML entities that can appear in a URL attribute: numeric entities and the
+ * five basic named ones. Decodes in a single pass so escaped entities aren't decoded twice.
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+function decodeHtmlEntities(text) {
+  return text.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(amp|lt|gt|quot|apos));/gi, (_match, hex, decimal, name) => {
+    if (name) return NAMED_ENTITIES[name.toLowerCase()];
+    return String.fromCodePoint(hex ? parseInt(hex, 16) : parseInt(decimal, 10));
+  });
 }
 
 /**
