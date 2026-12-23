@@ -247,6 +247,26 @@ describe('fetchThumbnail — web pages', () => {
       `<script>const tag = '<meta property="og:image" content="/old.jpg">';</script><meta property="og:image" content="${IMAGE_URL}">`,
       IMAGE_URL,
     ],
+    [
+      'a quoted <script> in an earlier meta tag',
+      `<meta name="description" content="Using <script> safely"><meta property="og:image" content="${IMAGE_URL}"><script>run()</script>`,
+      IMAGE_URL,
+    ],
+    [
+      'a quoted <!-- in an earlier link tag',
+      `<link title="What <!-- means" href="/a"><meta property="og:image" content="${IMAGE_URL}"><!-- end -->`,
+      IMAGE_URL,
+    ],
+    [
+      'comment-like text in the image URL',
+      '<meta property="og:image" content="/a.jpg?t=<!--x-->y">',
+      'https://www.example.com/a.jpg?t=%3C!--x--%3Ey',
+    ],
+    [
+      'a stray apostrophe in an earlier tag',
+      `<link title=it's href=/a><meta property="og:image" content="${IMAGE_URL}">`,
+      IMAGE_URL,
+    ],
     ['root-relative image URL', '<meta property="og:image" content="/img/377-social.jpg">', IMAGE_URL],
     ['path-relative image URL', '<meta property="og:image" content="cover.jpg">', `${PAGE_URL}cover.jpg`],
     ['protocol-relative image URL', '<meta property="og:image" content="//cdn.example.com/a.jpg">', 'https://cdn.example.com/a.jpg'],

@@ -121,6 +121,11 @@ function isHtmlResponse(res) {
   return /^text\/html\b/i.test(res.headers.get('content-type') ?? '');
 }
 
+// Matches a comment, a whole script element, or an opening tag. Matching all three in one pass
+// keeps tags inside comments and scripts, and markup inside quoted attributes, from being read as tags.
+const HTML_TOKEN =
+  /<!--[\s\S]*?-->|<script\b[\s\S]*?<\/script\s*>|<[a-z](?:[^>=]|=\s*"[^"]*"|=\s*'[^']*'|=(?!\s*["']))*>/gi;
+
 /**
  * Find the first non-empty og:image URL in a page's meta tags, ignoring comments and scripts.
  *
@@ -128,8 +133,8 @@ function isHtmlResponse(res) {
  * @returns {string|null} The URL as written on the page (possibly relative), with HTML entities decoded
  */
 function extractOgImage(html) {
-  const markup = html.replace(/<!--[\s\S]*?-->|<script\b[\s\S]*?<\/script\s*>/gi, '');
-  for (const [tag] of markup.matchAll(/<meta\s(?:"[^"]*"|'[^']*'|[^>"'])*>/gi)) {
+  for (const [tag] of html.matchAll(HTML_TOKEN)) {
+    if (!/^<meta\s/i.test(tag)) continue;
     const attributes = {};
     for (const [, name, doubleQuoted, singleQuoted, unquoted] of tag.matchAll(
       /([^\s=>"'/]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g
