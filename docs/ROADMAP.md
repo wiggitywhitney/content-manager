@@ -18,6 +18,7 @@ Open work, in the order it should happen. Finished work is in [PROGRESS.md](../P
 
 - Auto-adjusting posting cadence based on queue depth ([PRD #125](https://github.com/wiggitywhitney/content-manager/issues/125)) — blocked by #143, because it can turn on two posts a day
 - Adopt dot-agent-deck orchestration ([PRD #126](https://github.com/wiggitywhitney/content-manager/issues/126)) — four of six milestones are done on its branch; the next one builds PRD #125 through the deck
+- Stop tracking `node_modules` in git ([#159](https://github.com/wiggitywhitney/content-manager/issues/159)) — blocked by PRD #152 and PRD #153, because pulling the removal deletes files from their worktrees
 
 ## Long-term
 
