@@ -122,13 +122,14 @@ function isHtmlResponse(res) {
 }
 
 /**
- * Find the first non-empty og:image URL in a page's meta tags.
+ * Find the first non-empty og:image URL in a page's meta tags, ignoring comments and scripts.
  *
  * @param {string} html
  * @returns {string|null} The URL as written on the page (possibly relative), with HTML entities decoded
  */
 function extractOgImage(html) {
-  for (const [tag] of html.matchAll(/<meta\s(?:"[^"]*"|'[^']*'|[^>"'])*>/gi)) {
+  const markup = html.replace(/<!--[\s\S]*?-->|<script\b[\s\S]*?<\/script\s*>/gi, '');
+  for (const [tag] of markup.matchAll(/<meta\s(?:"[^"]*"|'[^']*'|[^>"'])*>/gi)) {
     const attributes = {};
     for (const [, name, doubleQuoted, singleQuoted, unquoted] of tag.matchAll(
       /([^\s=>"'/]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g

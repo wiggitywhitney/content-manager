@@ -237,6 +237,16 @@ describe('fetchThumbnail — web pages', () => {
       `<meta property="og:image" content="${IMAGE_URL}"><meta property="og:image" content="/second.jpg">`,
       IMAGE_URL,
     ],
+    [
+      'a commented-out og:image listed first',
+      `<!-- <meta property="og:image" content="/old.jpg">\n--><meta property="og:image" content="${IMAGE_URL}">`,
+      IMAGE_URL,
+    ],
+    [
+      'og:image markup inside a script listed first',
+      `<script>const tag = '<meta property="og:image" content="/old.jpg">';</script><meta property="og:image" content="${IMAGE_URL}">`,
+      IMAGE_URL,
+    ],
     ['root-relative image URL', '<meta property="og:image" content="/img/377-social.jpg">', IMAGE_URL],
     ['path-relative image URL', '<meta property="og:image" content="cover.jpg">', `${PAGE_URL}cover.jpg`],
     ['protocol-relative image URL', '<meta property="og:image" content="//cdn.example.com/a.jpg">', 'https://cdn.example.com/a.jpg'],
@@ -276,6 +286,7 @@ describe('fetchThumbnail — web pages', () => {
 
   test.each([
     ['no og:image tag', '<meta property="og:title" content="Episode 377">'],
+    ['only a commented-out og:image', '<!-- <meta property="og:image" content="/old.jpg"> -->'],
     ['an empty og:image', '<meta property="og:image" content="">'],
     ['an og:image tag with no content', '<meta property="og:image">'],
   ])('throws an error naming the page URL when the page has %s', async (_name, headTags) => {
