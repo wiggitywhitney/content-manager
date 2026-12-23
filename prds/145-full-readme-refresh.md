@@ -64,6 +64,7 @@ Documentation only. No code changes.
 ## Dependencies
 
 - The Cloud Scheduler trigger (#142, PR #144) is merged and deployed. Its first scheduled run was 2026-12-17 13:17 UTC; confirm #142 is closed (the trigger was verified working) before documenting it as working.
+- PRD #152 replaces the Cloud Scheduler trigger with Datadog Workflow Automation. Finish #152 first, so the README describes the new trigger and is written once. Wherever this PRD names Cloud Scheduler, Cloud Workflows, or their scripts, document the trigger that is live when the work starts.
 
 ## Decision Log
 

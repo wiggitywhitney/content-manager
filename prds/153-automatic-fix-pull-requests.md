@@ -1,0 +1,143 @@
+# PRD: Automatic fix pull requests from Datadog
+
+**GitHub Issue**: [#153](https://github.com/wiggitywhitney/content-manager/issues/153)
+
+**Status**: Not Started
+
+**Priority**: Medium
+
+---
+
+## Problem Statement
+
+When daily-sync fails, Whitney gets an email and works out the cause and the fix by hand. Datadog can do much of that: Bits Investigation finds the cause, and Bits Code writes a fix and opens a pull request.
+
+The repo isn't ready for that yet. `daily-sync.yml` is the only GitHub workflow, it doesn't run on pull requests, and the unit tests (`npm test`) never run in CI. Nothing would check an automatically written fix.
+
+## Solution Overview
+
+1. Run the tests on every pull request and report them to Datadog Test Optimization.
+2. Try Bits Code on one known bug, #138.
+3. Turn on Bits Investigation for the daily-sync failure monitor only, so a failure caused by code can lead to a fix pull request.
+
+## User Experience
+
+### Before
+A failure email arrives. Whitney reads logs, finds the cause, and starts a coding session.
+
+### After
+A failure email arrives, and an investigation has already started. If code caused the failure, a pull request with passing tests is waiting for review. If a credential caused it, the investigation says which one to rotate. Whitney still reviews and merges everything.
+
+## What to Expect
+
+Automatic fixes will be rare. All five failed runs from 2026-12-17 to 2026-12-21 came from Micro.blog credentials, and no code change would have fixed them. For those, the value is the diagnosis.
+
+## Technical Architecture
+
+Failure monitor alerts → Autonomous Ops scope → Bits Investigation → Bits Code → pull request → test workflow → Whitney reviews and merges.
+
+### What the Datadog docs say
+
+| Fact | Source |
+|---|---|
+| Test Optimization supports Jest 28 and later. dd-trace v6 needs Node 22 or later. This repo uses Jest 30, and CI uses Node 22. | [JavaScript and TypeScript Tests](https://docs.datadoghq.com/cicd/test_optimization/setup/javascript/) |
+| "If you set a value for `NODE_OPTIONS`, make sure it does not overwrite `-r dd-trace/ci/init`. This can be done using the `${NODE_OPTIONS:-}` clause". `test:integration` and `test:e2e` in `package.json` overwrite it today. | [JavaScript and TypeScript Tests](https://docs.datadoghq.com/cicd/test_optimization/setup/javascript/) |
+| Bits Code needs a GitHub App with Contents and Pull requests read and write, plus Push events. To read CI results it also needs Checks read, Commit statuses read, and the Check run, Check suite, Issue comment, and Status events. | [Bits Code Setup](https://docs.datadoghq.com/bits_ai/bits_code/setup/) |
+| "Auto-push only opens PRs or MRs and pushes changes; it never merges code." | [Bits Code Setup](https://docs.datadoghq.com/bits_ai/bits_code/setup/) |
+| "By default, Bits Code has **no internet access** during agent execution." | [Bits Code Setup](https://docs.datadoghq.com/bits_ai/bits_code/setup/) |
+| "To have Bits open pull requests for you, enable auto-push. By default, you create the pull request from the suggested fix." | [Bits Remediation](https://docs.datadoghq.com/bits_ai/bits_remediation/) |
+| Bits Investigation supports Logs monitors and reads source code from GitHub only. | [Investigate Issues](https://docs.datadoghq.com/bits_ai/bits_investigation/investigate_issues/) |
+| An Autonomous Ops scope can watch monitor alerts, chosen by tag or query. | [Bits Autonomous Operations](https://docs.datadoghq.com/bits_ai/bits_autonomous_operations/) |
+
+### Not yet verified
+
+| Question | Milestone | Fallback |
+|---|---|---|
+| Are Bits AI products enabled for this Datadog org, and what can its GitHub App do? The API doesn't show either. | 3 | Whitney enables them in the UI |
+| Does Bits Code find this repo's instructions at `.claude/CLAUDE.md`? The docs name only `CLAUDE.md`, `AGENTS.md`, and `.claude/skills/`. | 3 | Add a root `AGENTS.md` that points to it |
+| Can an investigation be started by hand on a past alert? | 5 | Wait for the next real failure |
+
+### Design Notes
+- The feature PR created by `/prd-done` needs the `run-acceptance` label to trigger acceptance gate CI. This is handled automatically by `/prd-done` when acceptance gate tests are detected.
+
+## Safety Rules for Every Milestone
+
+- The pull request workflow must never receive `GOOGLE_SERVICE_ACCOUNT_JSON` or any platform token. Bits Code pushes branches to this repo, so its code runs with whatever secrets the workflow has. The only secret allowed is a Datadog API key.
+- Never use the `pull_request_target` trigger. It gives untrusted code access to secrets.
+- Do not put platform tokens in the Bits Code environment, and do not turn on its internet access. This is what stops it from posting to social platforms.
+- Do not re-run or start `daily-sync`. Each run can post.
+- Keep [Automatic Job Retries](https://docs.datadoghq.com/continuous_integration/pipelines/automatic_retries/) off, and don't grant Actions: Write to the GitHub App used here. A retry of `daily-sync` can post.
+- Whitney merges every pull request that Bits opens.
+
+## Success Criteria
+
+- Every pull request runs the unit tests and the bats tests, and a failing test fails the check.
+- Test results for this repo appear in Test Optimization.
+- Bits Code has produced one pull request for #138, and Whitney has recorded whether it was good enough to merge.
+- An alert from the failure monitor starts an investigation. Alerts from the liveness and token monitors don't.
+
+## Risks & Mitigation
+
+| Risk | Mitigation |
+|---|---|
+| Bits "fixes" a credential failure with a code change, such as swallowing the error | The scope guidance says credential failures need a rotation, not code. Auto-push stays off until Whitney has reviewed real suggestions. |
+| An automatic fix breaks posting in a way the tests miss | Whitney reviews every pull request. CodeRabbit reviews them too. |
+| Adding dd-trace makes the tests depend on Datadog | The tests must pass with no API key present, as on a pull request from a fork. |
+| Investigations create noise | The scope covers one monitor. |
+
+## Dependencies
+
+- None on other PRDs. This can be done before or after PRD #152.
+- Issue #138 must still be open for milestone 4. If it has been fixed, ask Whitney to choose another reproducible code bug.
+
+## Decision Log
+
+### 1. Order: tests, then Bits Code, then Bits Investigation (2026-12-22)
+**Decision**: Build in that order.
+**Rationale**: Each step depends on the one before. A fix needs tests to check it, and an investigation needs Bits Code to write the fix.
+
+### 2. Try Bits Code on #138 (2026-12-22)
+**Decision**: Use a known bug for the first trial.
+**Rationale**: It is a real, reproducible code bug with clear acceptance criteria. Waiting for a failure caused by code could take months.
+
+### 3. A scope, not a scheduled automation (2026-12-22)
+**Decision**: Use an Autonomous Ops scope on the failure monitor.
+**Rationale**: It acts only when something failed.
+**Rejected**: The "Fix frequent errors for a repo" [automation template](https://docs.datadoghq.com/bits_ai/bits_code/automations/), which scans logs on a schedule even when nothing is wrong.
+
+### 4. Datadog cost is not a factor (2026-12-22)
+**Decision**: Don't weigh price when choosing between Datadog options.
+
+## Milestones
+
+- [ ] **1. Tests run on every pull request**: Add `.github/workflows/pr-tests.yml`, triggered by `pull_request`, with `permissions: contents: read`. It runs `npm ci`, `npm test`, and `bats tests/*.bats` on Node 22, with no secrets. First run both suites locally with no credentials (without `vals exec`) and list every test that needs a secret or a locally installed tool such as `vals`. For each one, install the tool in CI or explain in the PRD why it can't run there. Do not skip a test silently. Leave the integration and e2e suites out, because they need Google credentials (see Safety Rules).
+  - Done when: a pull request shows a passing check, and a temporary commit with a broken test shows a failing one. Remove that commit before merging.
+
+- [ ] **2. Test Optimization reporting**: Read [JavaScript and TypeScript Tests](https://docs.datadoghq.com/cicd/test_optimization/setup/javascript/) first. Run `/research Datadog Test Optimization for Jest 30 on GitHub Actions: agentless setup compared with the auto-instrumentation GitHub Action, and behavior when DD_API_KEY is missing` and include its full output. Then:
+  - Ask Whitney to approve storing a Datadog API key as a GitHub Actions secret. The other jobs read it from Google Secret Manager, but that needs the Google service account, which this workflow must not have.
+  - Turn on reporting in `pr-tests.yml`.
+  - Change `test:integration` and `test:e2e` in `package.json` to keep an existing `NODE_OPTIONS`, with a test that proves it. Leave their reporting off.
+  - Done when: a pull request's results appear in Test Optimization, and the workflow still passes with no API key.
+
+- [ ] **3. Bits Code set up**: Read [Bits Code Setup](https://docs.datadoghq.com/bits_ai/bits_code/setup/) first. Give Whitney one step at a time to:
+  1. Confirm that Bits AI products are enabled.
+  2. Grant the GitHub App permissions listed in the docs table.
+  3. Map the service `content-manager` to this repo.
+  4. Create a Node 22 environment that runs `npm ci`, with no secrets and no internet access after setup.
+  5. Leave auto-push off.
+
+  Then ask Bits Code a question that only `.claude/CLAUDE.md` answers, such as "How must DRY_RUN be set when running post-social-content.js?" If it can't answer, add the root `AGENTS.md`.
+  - Done when: Bits Code answers correctly and can run `npm test` in its environment. Record the settings and the answer in the Decision Log.
+
+- [ ] **4. Bits Code trial on #138**: Step 0: Read the Decision Log entry from milestone 3. It must exist before this milestone begins — milestone 3 gates this milestone. Have Whitney start a Bits Code session with the text of issue #138 as the request, and create the pull request from its suggested fix. Review it against the acceptance criteria in #138, including whether it wrote the required tests. Do not fix its code by hand before recording the result.
+  - Done when: the Decision Log says what Bits got right, what it got wrong, how many rounds it took, and whether Whitney merged it. A rejected fix still completes this milestone, but then ask Whitney whether to continue to milestone 5.
+
+- [ ] **5. Bits Investigation on the failure monitor**: Step 0: Read the Decision Log entry from milestone 4. It must exist before this milestone begins — milestone 4 gates this milestone. All three monitors share the tag `service:content-manager`, so add the tag `bits:investigate` to `datadog/monitors/daily-sync-failure.json` only. Write a failing test first in `tests/datadog-monitors.test.js` that this monitor has the tag and the others don't, then apply the file with `src/apply-datadog-monitor.js`. Give Whitney the steps to create a scope that watches alerts with that tag, with this guidance text:
+
+  > Daily Content Sync posts to social platforms. Never re-run or start the workflow. If the failure is a rejected or expired credential, name the credential and stop, because it needs a rotation and not a code change. Suggest a code fix only when the code is wrong. Never suggest hiding or ignoring the error.
+
+  Then start an investigation by hand on a past failure alert, such as one from 2026-12-21, if the UI allows it.
+  - Done when: one investigation of a real failure has finished, and the Decision Log says whether its cause was right. The 2026-12-21 failure was a rejected Micro.blog XML-RPC token (#148).
+
+- [ ] **6. Auto-push decision and documentation**: Step 0: Read the Decision Log entries from milestones 4 and 5. They must exist before this milestone begins — milestones 4 and 5 gate this milestone. Recommend to Whitney whether to turn on auto-push, based on those results, and record the decision. Add a section to `.claude/CLAUDE.md` covering the pull request workflow, what starts an investigation, the settings that exist only in the Datadog UI, and the Safety Rules above. Update `docs/research/datadog-dogfooding.md` and `PROGRESS.md`.
+  - Done when: a new session could rebuild the setup from `.claude/CLAUDE.md` alone.

@@ -1,12 +1,13 @@
 # Research: Datadog CI Observability for GitHub Actions
 
 **Project:** content-manager
-**Last Updated:** 2026-06-15
+**Last Updated:** 2026-12-22
 
 ## Update Log
 | Date | Summary |
 |------|---------|
 | 2026-06-15 | Initial research — CI Visibility, log forwarding, custom metrics, log-based monitors |
+| 2026-12-22 | Findings below unchanged. CI Visibility is now part of CI/CD Optimization, and job log collection is called Logs Storage. See [datadog-dogfooding.md](datadog-dogfooding.md) for which other Datadog products to adopt. |
 
 ## Findings
 
