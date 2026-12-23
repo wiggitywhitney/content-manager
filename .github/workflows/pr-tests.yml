@@ -33,7 +33,7 @@ jobs:
         run: npm ci
 
       # Reports results to Datadog Test Optimization. Without the key (a pull request from a fork
-      # gets no secrets), dd-trace logs one message, turns itself off, and the tests run as usual.
+      # gets no secrets), dd-trace logs a warning and sends nothing, and the tests run as usual.
       - name: Run unit tests
         env:
           NODE_OPTIONS: -r dd-trace/ci/init

@@ -129,7 +129,7 @@ Another session may be implementing PRD #152 (`prds/152-datadog-trigger-and-synt
 
 ### 6. Set up Test Optimization by hand, not with Datadog's GitHub Action (2026-12-23)
 **Decision**: Add `dd-trace` as a dev dependency and set its variables, including the API key, on the unit test step only.
-**Rationale**: Only one step can see the key, and `package-lock.json` pins the version. With no key, dd-trace turns itself off and the tests still run.
+**Rationale**: Only one step can see the key, and `package-lock.json` pins the version. With no key, dd-trace sends nothing and the tests still run.
 **Rejected**: `datadog/test-visibility-github-action`, because it gives the key to every later step in the job and marks the key as required.
 
 ### 7. Remove the Datadog API key before unit tests run (2026-12-23)

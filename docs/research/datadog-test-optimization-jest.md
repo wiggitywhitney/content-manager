@@ -12,7 +12,7 @@
 
 ### Summary
 
-Set it up by hand: `dd-trace` as a dev dependency, and agentless mode turned on in the test step's `env`. With no API key, dd-trace logs one message, turns itself off, and Jest runs normally. Do not use the GitHub Action here, because it gives the key to every later step in the job.
+Set it up by hand: `dd-trace` as a dev dependency, and agentless mode turned on in the test step's `env`. With no API key, dd-trace logs a warning and sends nothing, and Jest runs normally. Do not use the GitHub Action here, because it gives the key to every later step in the job.
 
 ### Surprises & Gotchas
 
