@@ -137,7 +137,7 @@ Another session may be implementing PRD #152 (`prds/152-datadog-trigger-and-synt
 **Rationale**: The code in `src/` sends metrics whenever that variable is set. With a dummy key, one test run made 114 calls to Datadog with made-up post results. A real key would have put them on the dashboard. This prevents accidents and is not a security barrier: code on a branch in this repo can still read the key.
 
 ### 8. A separate Datadog API key for pull request tests (2026-12-23)
-**Decision**: Whitney approved a new Datadog API key named `content-manager-pr-tests`, stored only as the GitHub Actions secret `DD_API_KEY`. To rotate it, create a new key in Datadog, run `gh secret set DD_API_KEY`, then revoke the old one.
+**Decision**: Whitney approved a new Datadog API key named `content-manager-pr-tests`, stored only as the GitHub Actions secret `DD_API_KEY`. To rotate it, create a new key in Datadog, run `gh secret set DD_API_KEY`, wait for any test run that started before the change to finish, then revoke the old one.
 **Rationale**: Code on any branch in this repo can read it. Revoking it doesn't affect anything else.
 **Rejected**: Reusing `datadog-commit-story-dev`, because revoking that would also stop daily-sync's metrics.
 
