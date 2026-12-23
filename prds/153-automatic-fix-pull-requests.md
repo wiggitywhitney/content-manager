@@ -132,9 +132,9 @@ Another session may be implementing PRD #152 (`prds/152-datadog-trigger-and-synt
 **Rationale**: Only one step can see the key, and `package-lock.json` pins the version. With no key, dd-trace turns itself off and the tests still run.
 **Rejected**: `datadog/test-visibility-github-action`, because it gives the key to every later step in the job and marks the key as required.
 
-### 7. Unit tests never see the Datadog API key (2026-12-23)
+### 7. Remove the Datadog API key before unit tests run (2026-12-23)
 **Decision**: A Jest setup file deletes `DD_API_KEY` before each test file runs.
-**Rationale**: The code in `src/` sends metrics whenever that variable is set. With a dummy key, one test run made 114 calls to Datadog with made-up post results. A real key would have put them on the dashboard.
+**Rationale**: The code in `src/` sends metrics whenever that variable is set. With a dummy key, one test run made 114 calls to Datadog with made-up post results. A real key would have put them on the dashboard. This prevents accidents and is not a security barrier: code on a branch in this repo can still read the key.
 
 ## Milestones
 
