@@ -192,7 +192,7 @@ Another session may be implementing PRD #153 (`prds/153-automatic-fix-pull-reque
 **Decision**: No milestone waits a full day.
 - Check 1 is proven by one scheduled pass, plus the deliberate failure already recorded.
 - The cutover happens in the afternoon, after the Google-started morning run has posted. The 17:17 and 21:17 UTC slots of that day prove the Datadog trigger.
-- Google is deleted once both slots pass.
+- Google is deleted once both slots have an on-time run that succeeded. A run that starts on time and then fails passes check 1, so the conclusion is checked separately.
 
 **Rationale**: The checks watch every slot and send an email when one is missed, so nobody has to wait and watch. All three slots share one schedule. Switching after the day's post is out also means the first two Datadog runs should find it and skip, so there is little chance of an extra post.
 **Accepted risk**: Google is gone before Datadog has started a morning run. If that run is missed, check 1 emails about 20 minutes after the slot, and the midday run catches up the post.
@@ -250,10 +250,10 @@ Another session may be implementing PRD #153 (`prds/153-automatic-fix-pull-reque
   2. Confirm its state is `PAUSED`.
   3. Set `published: true` in the workflow definition and apply it.
 
-  Check the 17:17 and 21:17 UTC slots of the same day with `gh run list --workflow daily-sync.yml --event workflow_dispatch --limit 5 --json createdAt,conclusion,url`. A later session can do this, because the run history and test results are kept. If any slot has no run within 10 minutes, unpublish the Datadog workflow, resume the Google job (`gcloud scheduler jobs resume` with the same flags), and record what happened in the Decision Log.
-  - Done when: the Decision Log holds the two run links and creation times, the midday and evening tests of check 1 passed on schedule, and check 2 passed that day.
+  Check the 17:17 and 21:17 UTC slots of the same day with `gh run list --workflow daily-sync.yml --event workflow_dispatch --limit 5 --json createdAt,conclusion,url`. A later session can do this, because the run history and test results are kept. If any slot has no run within 10 minutes, or either run fails, unpublish the Datadog workflow, resume the Google job (`gcloud scheduler jobs resume` with the same flags), and record what happened in the Decision Log.
+  - Done when: the Decision Log holds the two run links, creation times, and `success` conclusions, the midday and evening tests of check 1 passed on schedule, and check 2 passed that day.
 
-- [ ] **7. Google removed and docs updated**: Step 0: Read the cutover entry in the Decision Log. It must show two on-time runs and both checks passing before this milestone begins (Decision 9) — milestone 6 gates this milestone. Get Whitney's approval, then run `scripts/teardown-cloud-scheduler.sh`. Confirm the job, workflow, and service account are gone. Keep the `github-token` secret, because other repos use it. Then:
+- [ ] **7. Google removed and docs updated**: Step 0: Read the cutover entry in the Decision Log. It must show two on-time, successful runs and both checks passing before this milestone begins (Decision 9) — milestone 6 gates this milestone. Get Whitney's approval, then run `scripts/teardown-cloud-scheduler.sh`. Confirm the job, workflow, and service account are gone. Keep the `github-token` secret, because other repos use it. Then:
   - Delete the files listed under Files, and remove `cloud-scheduler` from `determine-slot.sh`, `daily-sync.yml`, and the tests.
   - In `.claude/CLAUDE.md`, replace the Cloud Scheduler trigger section with the Datadog trigger, and add the two checks to Monitoring. Include how to check, apply, and remove each piece.
   - Add `scripts/teardown-datadog-trigger.sh`, which deletes the workflow and every Synthetics test (three for check 1, plus check 2; Decision 7) by the IDs in the committed files, with a bats test. Do not run it.
