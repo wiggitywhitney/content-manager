@@ -11,3 +11,4 @@
 | [sharp.md](sharp.md) | sharp image processing: PNG→JPEG conversion, resize API (fit: inside, withoutEnlargement), CJS usage, macOS Homebrew libvips gotcha | 2026-06-18 |
 | [cloud-scheduler-workflow-dispatch.md](cloud-scheduler-workflow-dispatch.md) | Cloud Scheduler HTTP job triggering GitHub workflow_dispatch: free tier, plain-text header exposure, fine-grained PAT Actions:write, schedule vs dispatch timing | 2026-12-16 |
 | [datadog-dogfooding.md](datadog-dogfooding.md) | Which Datadog products to adopt here: Bits Code and Autonomous Ops for automatic fix PRs, Workflow Automation to replace Google Cloud Scheduler, Test Optimization, Code Security, Synthetics | 2026-12-22 |
+| [datadog-test-optimization-jest.md](datadog-test-optimization-jest.md) | Test Optimization for Jest 30: set up by hand rather than with the GitHub Action, what happens with no API key, and keeping the key away from the code under test | 2026-12-23 |

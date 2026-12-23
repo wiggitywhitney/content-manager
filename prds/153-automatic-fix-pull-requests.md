@@ -127,6 +127,15 @@ Another session may be implementing PRD #152 (`prds/152-datadog-trigger-and-synt
 **Rationale**: PRD #152 waits on real daily runs, and this PRD can move during those waits. #154 leads to package upgrades, and the test workflow will check them.
 **Rejected**: Sharing one checkout, because one session's branch switches and commits would disturb the other's. Running #154 as a third session now, because its upgrades would have no pull request tests and could also change `package.json`.
 
+### 6. Set up Test Optimization by hand, not with Datadog's GitHub Action (2026-12-23)
+**Decision**: Add `dd-trace` as a dev dependency and set its variables, including the API key, on the unit test step only.
+**Rationale**: Only one step can see the key, and `package-lock.json` pins the version. With no key, dd-trace turns itself off and the tests still run.
+**Rejected**: `datadog/test-visibility-github-action`, because it gives the key to every later step in the job and marks the key as required.
+
+### 7. Unit tests never see the Datadog API key (2026-12-23)
+**Decision**: A Jest setup file deletes `DD_API_KEY` before each test file runs.
+**Rationale**: The code in `src/` sends metrics whenever that variable is set. With a dummy key, one test run made 114 calls to Datadog with made-up post results. A real key would have put them on the dashboard.
+
 ## Milestones
 
 - [ ] **1. Tests run on every pull request**: Add `.github/workflows/pr-tests.yml`, triggered by `pull_request`, with `permissions: contents: read`. It runs `npm ci`, `npm test`, and `bats tests/*.bats` on Node 22, with no secrets. First run both suites locally with no credentials (without `vals exec`) and list every test that needs a secret or a locally installed tool such as `vals`. For each one, install the tool in CI or explain in the PRD why it can't run there. Do not skip a test silently. Leave the integration and e2e suites out, because they need Google credentials (see Safety Rules).
@@ -135,7 +144,7 @@ Another session may be implementing PRD #152 (`prds/152-datadog-trigger-and-synt
   - Gotcha: 1,875 `node_modules` files are tracked in git, and `npm ci` changes most of them. Stage files by path, and leave those changes out of commits.
   - Done when: a pull request shows a passing check, and a temporary commit with a broken test shows a failing one. Remove that commit before merging.
 
-- [ ] **2. Test Optimization reporting**: Read [JavaScript and TypeScript Tests](https://docs.datadoghq.com/cicd/test_optimization/setup/javascript/) first. Run `/research Datadog Test Optimization for Jest 30 on GitHub Actions: agentless setup compared with the auto-instrumentation GitHub Action, and behavior when DD_API_KEY is missing` and include its full output. Then:
+- [ ] **2. Test Optimization reporting**: Related research: [Datadog Test Optimization for Jest 30](../docs/research/datadog-test-optimization-jest.md). Read [JavaScript and TypeScript Tests](https://docs.datadoghq.com/cicd/test_optimization/setup/javascript/) first. Run `/research Datadog Test Optimization for Jest 30 on GitHub Actions: agentless setup compared with the auto-instrumentation GitHub Action, and behavior when DD_API_KEY is missing` and include its full output. Then:
   - Ask Whitney to approve storing a Datadog API key as a GitHub Actions secret. The other jobs read it from Google Secret Manager, but that needs the Google service account, which this workflow must not have.
   - Turn on reporting in `pr-tests.yml`.
   - Change `test:integration` and `test:e2e` in `package.json` to keep an existing `NODE_OPTIONS`, with a test that proves it. Leave their reporting off.

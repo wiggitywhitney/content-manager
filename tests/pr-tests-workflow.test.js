@@ -1,4 +1,4 @@
-// ABOUTME: Tests that the pull request test workflow runs both test suites without secrets.
+// ABOUTME: Tests that the pull request test workflow runs both test suites with only a Datadog API key.
 // ABOUTME: Pull request code runs with whatever this workflow can read, so its access is checked here.
 'use strict';
 
@@ -29,8 +29,24 @@ describe('pull request test workflow', () => {
     expect(jobs.map(job => job.permissions)).toEqual(jobs.map(() => undefined));
   });
 
-  test('references no secrets', () => {
-    expect(raw).not.toMatch(/\bsecrets\b/);
+  test('references only the Datadog API key, and only in the unit test step', () => {
+    expect(raw.match(/\$\{\{[^}]*\bsecrets\b[^}]*\}\}/g)).toEqual(['${{ secrets.DD_API_KEY }}']);
+    const step = workflow.jobs['unit-tests'].steps.find(s => s.run === 'npm test');
+    expect(step.env.DD_API_KEY).toBe('${{ secrets.DD_API_KEY }}');
+  });
+
+  // NODE_OPTIONS applies to every Node process, so setting it on the job would break npm ci,
+  // which runs before dd-trace is installed
+  test('reports to Test Optimization from the unit test step only', () => {
+    const units = [workflow, ...jobs, ...jobs.flatMap(job => job.steps)];
+    expect(units.filter(u => u.env).map(u => u.env)).toEqual([{
+      NODE_OPTIONS: '-r dd-trace/ci/init',
+      DD_CIVISIBILITY_AGENTLESS_ENABLED: 'true',
+      DD_API_KEY: '${{ secrets.DD_API_KEY }}',
+      DD_SERVICE: 'content-manager',
+      DD_ENV: 'ci',
+      DD_TEST_SESSION_NAME: 'unit-tests',
+    }]);
   });
 
   test('does not leave the GitHub token in the checkout', () => {
