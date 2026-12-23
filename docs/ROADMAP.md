@@ -10,7 +10,7 @@ Open work, in the order it should happen. Finished work is in [PROGRESS.md](../P
 - Stop the sync from rebuilding the same post every run ([#138](https://github.com/wiggitywhitney/content-manager/issues/138)) — PRD #153 uses this as its Bits Code trial, so don't start it separately
 
 ### Up next
-- Turn on Datadog Code Security scanning ([#154](https://github.com/wiggitywhitney/content-manager/issues/154)) — after PRD #153's test workflow is on `main`, so package upgrades get tested
+- Turn on Datadog Code Security scanning ([#154](https://github.com/wiggitywhitney/content-manager/issues/154)) — ready to start: the pull request tests that will check its package upgrades are on `main`
 - Full README refresh ([PRD #145](https://github.com/wiggitywhitney/content-manager/issues/145)) — blocked by PRD #152, so it describes the final trigger
 - Guard against duplicate runs double-posting in two-post mode ([#143](https://github.com/wiggitywhitney/content-manager/issues/143)) — after PRD #152, because both change `daily-sync.yml`
 

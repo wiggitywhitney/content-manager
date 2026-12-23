@@ -8,6 +8,29 @@
 
 ---
 
+## Next Session
+
+Updated 2026-12-23.
+
+**Where work stands:** Milestones 1 and 2 merged to `main` in [PR #156](https://github.com/wiggitywhitney/content-manager/pull/156). Milestone 3 has not started. Issue #153 stays open. Issue #154 (Code Security scanning) was waiting for the test workflow and can now start in its own session.
+
+**Check first**, before any new work:
+1. Move the session into the existing worktree, `.claude/worktrees/prd-153`. Confirm with `pwd` and `git branch --show-current`.
+2. Run `git fetch origin && git merge --no-edit origin/main`, then `npm test` and `bats tests/*.bats`. The last full run (2026-12-23) passed 911 Jest tests and 40 bats tests with none skipped.
+3. Run `gh issue view 138 --repo wiggitywhitney/content-manager --json state`. Milestone 4 needs #138 to be open.
+
+**Resume at:** Milestone 3, step 1. Read [Bits Code Setup](https://docs.datadoghq.com/bits_ai/bits_code/setup/), then ask Whitney to confirm in the Datadog UI that Bits AI products are enabled. Whitney does the UI work, so give one step per message and wait for the result.
+
+**Open, for Whitney:**
+- Say when to start milestone 3. Whitney was asked on 2026-12-23 and has not answered.
+- Commit the global rule changes in the `claude-config-live` repo: the "Code Review Triage" section in `global/CLAUDE.md`, `rules/datadog-test-optimization-gotchas.md`, and its row in `rules/README.md`. They are active on this laptop but uncommitted, because that repo has other uncommitted work.
+
+**Gotchas when opening and merging a pull request:**
+- CodeRabbit's check shows `pass` even when it reviewed nothing. Read the description: `Review paused` or `Review rate limited` means the commit was not reviewed. A pause has no timer. Push everything first, then comment `@coderabbitai review` once.
+- A local hook blocks `gh pr merge` when it can't look up the CodeRabbit status. On 2026-12-23 it blocked a multi-command script that passed the repo name in a shell variable. The same merge worked as a single command with `--repo wiggitywhitney/content-manager` written out. The cause was not confirmed.
+- `main` can move while a review runs. Fetch again right before merging. If `main` has moved, merge it, retest, push, and get a new review.
+- `gh api` calls to repos in the `DataDog` GitHub organization fail because of its single sign-on rule. Read those public files with `curl` and no login.
+
 ## Problem Statement
 
 When daily-sync fails, Whitney gets an email and works out the cause and the fix by hand. Datadog can do much of that: Bits Investigation finds the cause, and Bits Code writes a fix and opens a pull request.
