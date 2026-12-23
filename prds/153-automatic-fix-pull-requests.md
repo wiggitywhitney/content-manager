@@ -69,6 +69,20 @@ Failure monitor alerts → Autonomous Ops scope → Bits Investigation → Bits 
 - Keep [Automatic Job Retries](https://docs.datadoghq.com/continuous_integration/pipelines/automatic_retries/) off, and don't grant Actions: Write to the GitHub App used here. A retry of `daily-sync` can post.
 - Whitney merges every pull request that Bits opens.
 
+## Working in Parallel with PRD #152
+
+Another session may be implementing PRD #152 (`prds/152-datadog-trigger-and-synthetics.md`) at the same time.
+
+- Work only in this PRD's own worktree, `.claude/worktrees/prd-153`, on branch `feature/prd-153-automatic-fix-pull-requests`. If `git worktree list` doesn't show it, create it from the main checkout with `git worktree add .claude/worktrees/prd-153 -b feature/prd-153-automatic-fix-pull-requests main`, then run `npm ci` inside it.
+- Leave the main checkout on `main`. Do not edit files or switch branches there, or in the other PRD's worktree.
+- Commit and push only this PRD's branch. Do not push to `main`.
+- Do not use `git stash`. All worktrees share one stash list.
+- Both PRDs edit `PROGRESS.md`, `.claude/CLAUDE.md`, `docs/research/datadog-dogfooding.md`, and `docs/research/index.md`, and may both edit `tests/datadog-monitors.test.js`. Change only the lines this PRD needs.
+- Before opening a pull request, and again just before merging it, run `git fetch origin`, merge `origin/main` into this branch, and rerun the tests. If a conflict involves the other PRD's changes, keep both sides. If you can't, stop and ask Whitney.
+- Milestones 1 and 2 must be merged to `main` before milestone 4 starts, so the pull request that Bits Code opens for #138 gets the test check.
+- Do not write `Closes #153` in a pull request that finishes only some of the milestones.
+- After a pull request that finishes only some of the milestones merges, keep the branch and worktree, merge `origin/main` into the branch, and continue. After the last one merges, run `git worktree remove .claude/worktrees/prd-153` from the main checkout, then delete the branch. `git checkout main` fails inside the worktree, because the main checkout already has `main`.
+
 ## Success Criteria
 
 - Every pull request runs the unit tests and the bats tests, and a failing test fails the check.
@@ -107,6 +121,11 @@ Failure monitor alerts → Autonomous Ops scope → Bits Investigation → Bits 
 
 ### 4. Datadog cost is not a factor (2026-12-22)
 **Decision**: Don't weigh price when choosing between Datadog options.
+
+### 5. Built at the same time as PRD #152, in separate worktrees (2026-12-23)
+**Decision**: Two sessions run at once, one per PRD, each in its own worktree and branch. Issue #154 (Code Security scanning) waits until this PRD's test workflow is on `main`.
+**Rationale**: PRD #152 waits on real daily runs, and this PRD can move during those waits. #154 leads to package upgrades, and the test workflow will check them.
+**Rejected**: Sharing one checkout, because one session's branch switches and commits would disturb the other's. Running #154 as a third session now, because its upgrades would have no pull request tests and could also change `package.json`.
 
 ## Milestones
 

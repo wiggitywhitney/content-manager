@@ -108,6 +108,20 @@ Each item is settled in the milestone named, before anything is built on it.
 - Whitney creates the GitHub App and enters its private key in Datadog herself. The key must not pass through an AI session, a file in the repo, or a command line.
 - Every Synthetics message notifies only `@wiggitywhitney@gmail.com` and sits entirely inside `{{#is_alert}}`, so no recovery emails go out. This is the same rule the monitors follow.
 
+## Working in Parallel with PRD #153
+
+Another session may be implementing PRD #153 (`prds/153-automatic-fix-pull-requests.md`) at the same time.
+
+- Work only in this PRD's own worktree, `.claude/worktrees/prd-152`, on branch `feature/prd-152-datadog-trigger-and-synthetics`. If `git worktree list` doesn't show it, create it from the main checkout with `git worktree add .claude/worktrees/prd-152 -b feature/prd-152-datadog-trigger-and-synthetics main`, then run `npm ci` inside it.
+- Leave the main checkout on `main`. Do not edit files or switch branches there, or in the other PRD's worktree.
+- Commit and push only this PRD's branch. Do not push to `main`.
+- Do not use `git stash`. All worktrees share one stash list.
+- Both PRDs edit `PROGRESS.md`, `.claude/CLAUDE.md`, `docs/research/datadog-dogfooding.md`, and `docs/research/index.md`, and may both edit `tests/datadog-monitors.test.js`. Change only the lines this PRD needs.
+- Before opening a pull request, and again just before merging it, run `git fetch origin`, merge `origin/main` into this branch, and rerun the tests. If a conflict involves the other PRD's changes, keep both sides. If you can't, stop and ask Whitney.
+- Milestone 5 must be merged to `main` in its own pull request before milestone 6 starts (see Design Notes).
+- Do not write `Closes #152` in a pull request that finishes only some of the milestones.
+- After a pull request that finishes only some of the milestones merges, keep the branch and worktree, merge `origin/main` into the branch, and continue. After the last one merges, run `git worktree remove .claude/worktrees/prd-152` from the main checkout, then delete the branch. `git checkout main` fails inside the worktree, because the main checkout already has `main`.
+
 ## Success Criteria
 
 - For one full UTC day on the Datadog trigger, runs are created within 10 minutes of 13:17, 17:17, and 21:17, and both checks pass.
@@ -127,7 +141,7 @@ Each item is settled in the milestone named, before anything is built on it.
 
 ## Dependencies
 
-- **#149** (reconnect Micro.blog cross-posting) must be fixed before check 2 can pass. Milestone 1 confirms it.
+- **#149** (reconnect Micro.blog cross-posting) had to be fixed before check 2 could pass. It closed on 2026-12-23, and milestone 1 confirms it.
 - **PRD #145** (README refresh) documents how runs are triggered. Finish this PRD first so the README is written once.
 
 ## Decision Log
@@ -149,6 +163,19 @@ Each item is settled in the milestone named, before anything is built on it.
 
 ### 4. Datadog cost is not a factor (2026-12-22)
 **Decision**: Don't weigh price when choosing between Datadog options.
+
+### 5. Built at the same time as PRD #153, in separate worktrees (2026-12-23)
+**Decision**: Two sessions run at once, one per PRD, each in its own worktree and branch.
+**Rationale**: This PRD waits on real daily runs, and PRD #153 can move during those waits.
+**Rejected**: Sharing one checkout, because one session's branch switches and commits would disturb the other's.
+
+### 6. Cross-posting example found for milestone 1 (2026-12-23)
+**Finding**: Issue #149 closed on 2026-12-23. That day's career post reached Bluesky and Mastodon automatically after the reconnection:
+- whitneylee.com: https://whitneylee.com/2026/12/23/devops-paradox-kubecon-north-america.html
+- Bluesky: https://bsky.app/profile/whitneylee.com/post/3n5dnqmcjwsdr
+- Mastodon: https://hachyderm.io/@wiggitywhitney/117835819069181088
+
+**Still to do**: Milestone 1 stays unchecked until the implementing session opens these links and confirms them.
 
 ## Milestones
 
