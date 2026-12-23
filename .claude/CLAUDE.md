@@ -34,7 +34,7 @@ Whitney publishes three distinct types of posts. This system manages the first t
 
 **Cloud Scheduler trigger**: GitHub creates scheduled runs hours late. From 2026-12-07 to 2026-12-16 every run started 14 to 22 hours late and skipped. So Cloud Scheduler starts each slot on time: it starts a Cloud Workflows execution, and the workflow calls the GitHub workflow's `workflow_dispatch` endpoint with input `trigger=cloud-scheduler`. Dispatched runs start within seconds.
 - Pieces, all in project `demoo-ooclock`, location `us-central1`: Scheduler job `content-manager-daily-sync` (cron `17 13,17,21 * * *` UTC), workflow `content-manager-dispatch` (definition in `cloud/dispatch-daily-sync.workflow.yaml`), and service account `content-manager-dispatch@demoo-ooclock.iam.gserviceaccount.com`. The service account can read only the token secret and start workflow executions. Everything fits the free tiers.
-- Slot: the `Determine slot` step runs `scripts/determine-slot.sh` once per run. Cron runs use `github.event.schedule`. Scheduler runs use the UTC hour GitHub created the run (13 morning, 17 midday, 21 evening), read from the Actions API, so a run that waits in the queue or is re-run keeps its slot. Any other hour fails the run. Manual runs from the Actions UI are `manual`.
+- Slot: the `Determine slot` step runs `scripts/determine-slot.sh` once per run. Cron runs use `github.event.schedule`. Scheduler runs use the UTC hour GitHub created the run (13 morning, 17 midday, 21 evening), read from the Actions API (runs with `trigger=datadog` work the same way; nothing sends it yet), so a run that waits in the queue or is re-run keeps its slot. Any other hour fails the run. Manual runs from the Actions UI are `manual`.
 - GitHub's three crons stay in place as a backup. In single-post mode a duplicate run is safe because of the posted-today check and the queued concurrency above. In two-post mode (`TWO_POSTS_PER_DAY=true`) it is not: the posted-today check doesn't run, so a scheduler run and an on-time cron run in the same slot can each post. Add a same-day guard for two-post mode before turning it on.
 - Token: the shared `github-token` secret in Secret Manager (a fine-grained GitHub token that other repos also use; it must keep Actions: write on this repo). The workflow reads it at run time and holds it in memory for one request. **Never copy the token anywhere else**: not into a Scheduler header (Scheduler stores headers unprotected in the job spec), not into a gcloud flag (gcloud writes flags to `~/.config/gcloud/logs`), and not into a file on the laptop.
 - **Keep the workflow's call logging at `log-none` and execution history at `execution-history-basic`.** Call logging prints connector secrets in plain text, and detailed history records variable values. `scripts/setup-cloud-scheduler.sh` sets both, and each scheduled execution also sends `callLogLevel: LOG_NONE`. Never run the workflow by hand with `--call-log-level=log-all-calls` or detailed history.
@@ -172,6 +172,20 @@ vals exec -i -f .vals.yaml -- node src/apply-datadog-monitor.js datadog/monitors
 ```
 
 A file with an `id` updates that monitor. A file without one creates the monitor and writes the new `id` back into the file, so commit the file afterward. Changes made in the Datadog UI are overwritten by the next apply, so copy them into the file.
+
+### Outside checks (Datadog Synthetics)
+
+Four Synthetics tests check the results from outside. They read public pages only and never start a run.
+
+| Definition in `datadog/synthetics/` | Runs every day (UTC) | Alerts when |
+|---|---|---|
+| `run-on-time-morning.json`, `run-on-time-midday.json`, `run-on-time-evening.json` | 30-minute window starting 10 minutes after the slot | No `workflow_dispatch` run on `main` was created within 10 minutes after the slot |
+| `post-appeared.json` | 22:15 to 23:45 | No post dated today on whitneylee.com, Bluesky, or Mastodon, or a whitneylee.com post is missing from Bluesky or Mastodon. Shorts from the view-count scan don't need a cross-post. |
+
+- `tests/datadog-synthetics.test.js` runs the assertion code against saved data. The message rules for monitors apply here too.
+- Edit the file, then apply it: `vals exec -i -f .vals.yaml -- node src/apply-datadog-synthetic.js datadog/synthetics/<name>.json`. A file without a `public_id` creates the test and gets the new `public_id` written back.
+- Do not run a `run-on-time` test by hand before its slot has passed that day, or `post-appeared` before the day's post is out. The test fails and can send an email.
+- `post-appeared` can't see LinkedIn.
 
 ## Secrets Management
 
