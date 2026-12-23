@@ -136,6 +136,11 @@ Another session may be implementing PRD #152 (`prds/152-datadog-trigger-and-synt
 **Decision**: A Jest setup file deletes `DD_API_KEY` before each test file runs.
 **Rationale**: The code in `src/` sends metrics whenever that variable is set. With a dummy key, one test run made 114 calls to Datadog with made-up post results. A real key would have put them on the dashboard. This prevents accidents and is not a security barrier: code on a branch in this repo can still read the key.
 
+### 8. A separate Datadog API key for pull request tests (2026-12-23)
+**Decision**: Whitney approved a new Datadog API key named `content-manager-pr-tests`, stored only as the GitHub Actions secret `DD_API_KEY`. To rotate it, create a new key in Datadog, run `gh secret set DD_API_KEY`, then revoke the old one.
+**Rationale**: Code on any branch in this repo can read it. Revoking it doesn't affect anything else.
+**Rejected**: Reusing `datadog-commit-story-dev`, because revoking that would also stop daily-sync's metrics.
+
 ## Milestones
 
 - [x] **1. Tests run on every pull request**: Add `.github/workflows/pr-tests.yml`, triggered by `pull_request`, with `permissions: contents: read`. It runs `npm ci`, `npm test`, and `bats tests/*.bats` on Node 22, with no secrets. First run both suites locally with no credentials (without `vals exec`) and list every test that needs a secret or a locally installed tool such as `vals`. For each one, install the tool in CI or explain in the PRD why it can't run there. Do not skip a test silently. Leave the integration and e2e suites out, because they need Google credentials (see Safety Rules).
@@ -145,10 +150,11 @@ Another session may be implementing PRD #152 (`prds/152-datadog-trigger-and-synt
   - Gotcha: 1,875 `node_modules` files are tracked in git, and `npm ci` changes most of them. Stage files by path, and leave those changes out of commits.
   - Done when: a pull request shows a passing check, and a temporary commit with a broken test shows a failing one. Remove that commit before merging.
 
-- [ ] **2. Test Optimization reporting**: Related research: [Datadog Test Optimization for Jest 30](../docs/research/datadog-test-optimization-jest.md). Read [JavaScript and TypeScript Tests](https://docs.datadoghq.com/cicd/test_optimization/setup/javascript/) first. Run `/research Datadog Test Optimization for Jest 30 on GitHub Actions: agentless setup compared with the auto-instrumentation GitHub Action, and behavior when DD_API_KEY is missing` and include its full output. Then:
+- [x] **2. Test Optimization reporting**: Related research: [Datadog Test Optimization for Jest 30](../docs/research/datadog-test-optimization-jest.md). Read [JavaScript and TypeScript Tests](https://docs.datadoghq.com/cicd/test_optimization/setup/javascript/) first. Run `/research Datadog Test Optimization for Jest 30 on GitHub Actions: agentless setup compared with the auto-instrumentation GitHub Action, and behavior when DD_API_KEY is missing` and include its full output. Then:
   - Ask Whitney to approve storing a Datadog API key as a GitHub Actions secret. The other jobs read it from Google Secret Manager, but that needs the Google service account, which this workflow must not have.
   - Turn on reporting in `pr-tests.yml`.
   - Change `test:integration` and `test:e2e` in `package.json` to keep an existing `NODE_OPTIONS`, with a test that proves it. Leave their reporting off.
+  - Result (2026-12-23): two runs on [PR #156](https://github.com/wiggitywhitney/content-manager/pull/156) each reported all 797 unit tests under the service `content-manager`. Runs before the secret existed passed without a key. No `content_manager.social_post.result` or heartbeat metric came from the test runs.
   - Done when: a pull request's results appear in Test Optimization, and the workflow still passes with no API key.
 
 - [ ] **3. Bits Code set up**: Read [Bits Code Setup](https://docs.datadoghq.com/bits_ai/bits_code/setup/) first. Give Whitney one step at a time to:
