@@ -1,7 +1,7 @@
 # Research: Datadog Products to Dogfood in content-manager
 
 **Project:** content-manager
-**Last Updated:** 2026-12-22
+**Last Updated:** 2026-12-23
 
 ## Update Log
 | Date | Summary |
@@ -9,6 +9,7 @@
 | 2026-12-22 | Initial research. Builds on [datadog-ci-observability.md](datadog-ci-observability.md) (June 2026), which covers CI Visibility setup, log forwarding, and custom metrics. |
 | 2026-12-22 | Decisions: Datadog price is not a factor (removed the price table), and the scheduler moves without a one-week overlap. Named Bits Investigation as its own step and regrouped the work by dependency. |
 | 2026-12-22 | The work is now two PRDs and one issue. Synthetics moves into the scheduler PRD and goes first. Settled the schedule format and Synthetics time windows from the API definitions, and confirmed that the public feeds and run history can be read without a login. |
+| 2026-12-23 | Shortened the proof period before Google is deleted to two on-time runs (PRD #152, Decision 9). |
 
 ## Findings
 

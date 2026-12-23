@@ -53,7 +53,7 @@ A Synthetics multistep API test reads three public feeds:
 
 It passes when both rules hold for the current UTC date:
 - **Posted:** at least one of the three has a post.
-- **Cross-posted:** if whitneylee.com has a post, Bluesky and Mastodon each have one too.
+- **Cross-posted:** if whitneylee.com has a post other than a short from the view-count scan, Bluesky and Mastodon each have one too (Decision 12).
 
 The second rule comes from real data read on 2026-12-22. On every day from 2026-11-11 to 2026-12-06 with a whitneylee.com post, both other platforms had one the same day. On 2026-12-19, 12-20, and 12-21 neither did.
 
@@ -206,6 +206,10 @@ Another session may be implementing PRD #153 (`prds/153-automatic-fix-pull-reque
 ### 11. Every check emails again each day it keeps failing (2026-12-23)
 **Decision**: Set `monitor_options.renotify_interval` to 1440 minutes on all four tests.
 **Rationale**: A test that fails today stays in Alert until its window opens tomorrow. Without a repeat, failures on 2026-12-19, 12-20, and 12-21 would have sent one email, not three. A pass at the start of the next window clears the alert before the repeat is due.
+
+### 12. Shorts from the view-count scan don't need a cross-post (2026-12-23)
+**Decision**: A whitneylee.com post with an uploaded video (`<video` in its feed HTML) counts as the day's post, but check 2 doesn't expect it on Bluesky or Mastodon.
+**Rationale**: `scanAndPostShorts()` turns cross-posting off for these shorts, so a day with only a short would have sent a false alert. The one short the scan had posted by 2026-12-23 (2026-10-26) is the only post in the feed with that tag.
 
 ## Milestones
 

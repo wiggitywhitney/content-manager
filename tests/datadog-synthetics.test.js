@@ -1,5 +1,5 @@
 // ABOUTME: Checks the committed Datadog Synthetics definitions: who gets notified, when each test runs,
-// ABOUTME: and what its assertion code decides when run against saved GitHub responses.
+// ABOUTME: and what its assertion code decides when run against saved GitHub responses and public feeds.
 
 'use strict';
 
@@ -175,11 +175,15 @@ describe(POST_APPEARED, () => {
 
   afterEach(() => jest.useRealTimers());
 
+  const sitePost = (datePublished, contentHtml = '<p>Post</p>') => ({ date_published: datePublished, content_html: contentHtml });
+  // How the feed shows a short that the view-count scan posted. These are deliberately not cross-posted.
+  const SHORT_HTML = '<p>Short</p>\n<p><video controls="controls" src="https://whitneylee.com/uploads/2026/d3cede673a.mp4"></video></p>';
+
   /** The saved feeds as they looked late on the given UTC day, cut to the number of entries the live test requests. */
   function feedsAsOf(day) {
     const upToDay = (date) => Date.parse(date) < Date.parse(`${day}T00:00:00Z`) + 24 * 60 * 60 * 1000;
     return {
-      site: { items: saved.whitneylee.items.filter((item) => upToDay(item.date_published)) },
+      site: { items: saved.whitneylee.items.filter((item) => upToDay(item.date_published)).map((item) => sitePost(item.date_published)) },
       bluesky: { feed: saved.bluesky.feed.filter((entry) => upToDay(entry.post.record.createdAt)).slice(0, 10) },
       mastodon: saved.mastodon.filter((status) => upToDay(status.created_at)).slice(0, 10),
     };
@@ -259,9 +263,19 @@ describe(POST_APPEARED, () => {
     expect(check('2026-12-23', feeds)).toContain('No post dated 2026-12-23 UTC');
   });
 
+  test('passes when the only post is a short from the view-count scan, which is never cross-posted', () => {
+    const feeds = { site: { items: [sitePost('2026-12-23T12:00:00Z', SHORT_HTML)] }, bluesky: { feed: [] }, mastodon: [] };
+    expect(check('2026-12-23', feeds)).toBeNull();
+  });
+
+  test('still expects cross-posting when a short and another post share the day', () => {
+    const items = [sitePost('2026-12-23T15:00:00Z', SHORT_HTML), sitePost('2026-12-23T12:00:00Z')];
+    expect(check('2026-12-23', { site: { items }, bluesky: { feed: [] }, mastodon: [] })).toContain('there is none on Bluesky or Mastodon');
+  });
+
   test('uses the UTC date of a post whose local date is a day earlier', () => {
     const feeds = {
-      site: { items: [{ date_published: '2026-12-22T20:30:00-05:00' }] },
+      site: { items: [sitePost('2026-12-22T20:30:00-05:00')] },
       bluesky: { feed: [post('2026-12-23T01:30:00+00:00')] },
       mastodon: [{ created_at: '2026-12-23T01:30:05.000Z' }],
     };

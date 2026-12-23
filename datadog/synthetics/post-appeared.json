@@ -28,7 +28,7 @@
             "target": 200
           }
         ],
-        "extractedValuesFromScript": "const today = new Date().toISOString().slice(0, 10);\nconst isToday = (date) => new Date(date).toISOString().slice(0, 10) === today;\nconst posted = JSON.parse(dd.response.body).items.some((item) => isToday(item.date_published));\ndd.variable.set('POSTED_ON_SITE', String(posted));",
+        "extractedValuesFromScript": "const today = new Date().toISOString().slice(0, 10);\nconst isToday = (date) => new Date(date).toISOString().slice(0, 10) === today;\nconst posts = JSON.parse(dd.response.body).items.filter((item) => isToday(item.date_published));\ndd.variable.set('POSTED_ON_SITE', String(posts.length > 0));\n// Only shorts from the view-count scan carry an uploaded video, and they are deliberately not cross-posted.\ndd.variable.set('CROSS_POST_EXPECTED', String(posts.some((item) => !item.content_html.includes('<video'))));",
         "allowFailure": false,
         "isCritical": true
       },
@@ -65,7 +65,7 @@
           },
           {
             "type": "javascript",
-            "code": "const today = new Date().toISOString().slice(0, 10);\nconst isToday = (date) => new Date(date).toISOString().slice(0, 10) === today;\nconst onSite = dd.variable.get('POSTED_ON_SITE') === 'true';\nconst onBluesky = dd.variable.get('POSTED_ON_BLUESKY') === 'true';\nconst onMastodon = JSON.parse(dd.response.body).some((status) => isToday(status.created_at));\ndd.expect(onSite || onBluesky || onMastodon, 'No post dated ' + today + ' UTC on whitneylee.com, Bluesky, or Mastodon').to.equal(true);\nconst missing = [];\nif (onSite && !onBluesky) missing.push('Bluesky');\nif (onSite && !onMastodon) missing.push('Mastodon');\ndd.expect(missing.length, 'whitneylee.com has a post dated ' + today + ' UTC, but there is none on ' + missing.join(' or ')).to.equal(0);"
+            "code": "const today = new Date().toISOString().slice(0, 10);\nconst isToday = (date) => new Date(date).toISOString().slice(0, 10) === today;\nconst onSite = dd.variable.get('POSTED_ON_SITE') === 'true';\nconst expected = dd.variable.get('CROSS_POST_EXPECTED') === 'true';\nconst onBluesky = dd.variable.get('POSTED_ON_BLUESKY') === 'true';\nconst onMastodon = JSON.parse(dd.response.body).some((status) => isToday(status.created_at));\ndd.expect(onSite || onBluesky || onMastodon, 'No post dated ' + today + ' UTC on whitneylee.com, Bluesky, or Mastodon').to.equal(true);\nconst missing = [];\nif (expected && !onBluesky) missing.push('Bluesky');\nif (expected && !onMastodon) missing.push('Mastodon');\ndd.expect(missing.length, 'whitneylee.com has a post dated ' + today + ' UTC, but there is none on ' + missing.join(' or ')).to.equal(0);"
           }
         ],
         "allowFailure": false,
