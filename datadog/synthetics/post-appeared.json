@@ -1,0 +1,124 @@
+{
+  "public_id": "gxt-b69-xh3",
+  "name": "content-manager: the day's post appeared",
+  "type": "api",
+  "subtype": "multi",
+  "status": "live",
+  "message": "{{#is_alert}}\nToday's post is missing from at least one public feed (whitneylee.com, Bluesky, or Mastodon), or a feed couldn't be read. The reason:\n\n{{synthetics.failed_step.failure.message}}\n\nIf no post appeared anywhere, first check whether the career and social queues are empty. An empty queue means nothing was due to post. Then check today's runs:\nhttps://github.com/wiggitywhitney/content-manager/actions/workflows/daily-sync.yml\n\nIf whitneylee.com has the post and another platform doesn't, check the cross-posting connections in your Micro.blog account.\n\nThis check can't see LinkedIn. A post that went only to LinkedIn counts as missing.\n\nDo not trigger the workflow by hand without first checking whether a post already went out today. A manual run can post to social platforms.\n\n@wiggitywhitney@gmail.com\n{{/is_alert}}",
+  "tags": [
+    "service:content-manager"
+  ],
+  "locations": [
+    "aws:us-east-2",
+    "aws:ca-central-1"
+  ],
+  "config": {
+    "steps": [
+      {
+        "name": "Read whitneylee.com",
+        "subtype": "http",
+        "request": {
+          "method": "GET",
+          "url": "https://whitneylee.com/feed.json"
+        },
+        "assertions": [
+          {
+            "type": "statusCode",
+            "operator": "is",
+            "target": 200
+          }
+        ],
+        "extractedValuesFromScript": "const today = new Date().toISOString().slice(0, 10);\nconst isToday = (date) => new Date(date).toISOString().slice(0, 10) === today;\nconst posted = JSON.parse(dd.response.body).items.some((item) => isToday(item.date_published));\ndd.variable.set('POSTED_ON_SITE', String(posted));",
+        "allowFailure": false,
+        "isCritical": true
+      },
+      {
+        "name": "Read Bluesky",
+        "subtype": "http",
+        "request": {
+          "method": "GET",
+          "url": "https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed?actor=whitneylee.com&limit=10&filter=posts_no_replies"
+        },
+        "assertions": [
+          {
+            "type": "statusCode",
+            "operator": "is",
+            "target": 200
+          }
+        ],
+        "extractedValuesFromScript": "const today = new Date().toISOString().slice(0, 10);\nconst isToday = (date) => new Date(date).toISOString().slice(0, 10) === today;\nconst posted = JSON.parse(dd.response.body).feed.some((entry) => !entry.reason && isToday(entry.post.record.createdAt));\ndd.variable.set('POSTED_ON_BLUESKY', String(posted));",
+        "allowFailure": false,
+        "isCritical": true
+      },
+      {
+        "name": "Read Mastodon and compare all three",
+        "subtype": "http",
+        "request": {
+          "method": "GET",
+          "url": "https://hachyderm.io/api/v1/accounts/109309259837205421/statuses?limit=10&exclude_replies=true&exclude_reblogs=true"
+        },
+        "assertions": [
+          {
+            "type": "statusCode",
+            "operator": "is",
+            "target": 200
+          },
+          {
+            "type": "javascript",
+            "code": "const today = new Date().toISOString().slice(0, 10);\nconst isToday = (date) => new Date(date).toISOString().slice(0, 10) === today;\nconst onSite = dd.variable.get('POSTED_ON_SITE') === 'true';\nconst onBluesky = dd.variable.get('POSTED_ON_BLUESKY') === 'true';\nconst onMastodon = JSON.parse(dd.response.body).some((status) => isToday(status.created_at));\ndd.expect(onSite || onBluesky || onMastodon, 'No post dated ' + today + ' UTC on whitneylee.com, Bluesky, or Mastodon').to.equal(true);\nconst missing = [];\nif (onSite && !onBluesky) missing.push('Bluesky');\nif (onSite && !onMastodon) missing.push('Mastodon');\ndd.expect(missing.length, 'whitneylee.com has a post dated ' + today + ' UTC, but there is none on ' + missing.join(' or ')).to.equal(0);"
+          }
+        ],
+        "allowFailure": false,
+        "isCritical": true
+      }
+    ]
+  },
+  "options": {
+    "tick_every": 900,
+    "min_failure_duration": 900,
+    "min_location_failed": 2,
+    "monitor_options": {
+      "renotify_interval": 1440
+    },
+    "scheduling": {
+      "timezone": "UTC",
+      "timeframes": [
+        {
+          "day": 1,
+          "from": "22:15",
+          "to": "23:45"
+        },
+        {
+          "day": 2,
+          "from": "22:15",
+          "to": "23:45"
+        },
+        {
+          "day": 3,
+          "from": "22:15",
+          "to": "23:45"
+        },
+        {
+          "day": 4,
+          "from": "22:15",
+          "to": "23:45"
+        },
+        {
+          "day": 5,
+          "from": "22:15",
+          "to": "23:45"
+        },
+        {
+          "day": 6,
+          "from": "22:15",
+          "to": "23:45"
+        },
+        {
+          "day": 7,
+          "from": "22:15",
+          "to": "23:45"
+        }
+      ]
+    }
+  }
+}

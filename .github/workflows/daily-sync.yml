@@ -3,6 +3,7 @@ name: Daily Content Sync
 on:
   # Manual runs from the Actions UI (trigger: manual), and the Cloud Scheduler job that starts
   # every slot on time (trigger: cloud-scheduler; see scripts/setup-cloud-scheduler.sh).
+  # A scheduled Datadog workflow can start the same slots (trigger: datadog).
   # GitHub creates scheduled runs hours late, while dispatched runs start within seconds.
   workflow_dispatch:
     inputs:
@@ -13,6 +14,7 @@ on:
         options:
           - manual
           - cloud-scheduler
+          - datadog
 
   # Three slots: morning at 13:17 UTC = 8:17am CDT / 7:17am CST
   #              midday at 17:17 UTC = 12:17pm CDT / 11:17am CST
@@ -121,9 +123,9 @@ jobs:
 
       # Slot detection: cron runs are keyed off which cron actually fired (github.event.schedule),
       # not wall-clock time, so a delayed run is still classified correctly. Cloud Scheduler
-      # dispatches create the run within seconds of the slot time, so they use the UTC hour the
-      # run was created, which stays the same if the run waits in the concurrency queue or is
-      # re-run. Manual runs resolve to manual. Computed once so every step sees the same slot.
+      # and Datadog dispatches create the run within seconds of the slot time, so they use the
+      # UTC hour the run was created, which stays the same if the run waits in the concurrency
+      # queue or is re-run. Manual runs resolve to manual. Computed once so every step sees the same slot.
       - name: Determine slot
         id: slot
         env:
@@ -132,7 +134,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           RUN_HOUR=""
-          if [ "${DISPATCH_TRIGGER}" = "cloud-scheduler" ]; then
+          if [ "${DISPATCH_TRIGGER}" = "cloud-scheduler" ] || [ "${DISPATCH_TRIGGER}" = "datadog" ]; then
             RUN_HOUR=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" --jq '.created_at[11:13]')
           fi
           SLOT=$(scripts/determine-slot.sh "${GITHUB_EVENT_SCHEDULE}" "${DISPATCH_TRIGGER}" "${RUN_HOUR}")

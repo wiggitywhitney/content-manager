@@ -37,7 +37,7 @@ Runs start from Datadog. Whitney gets one email when a run doesn't start on time
 
 A Synthetics API test reads GitHub's public run history, which needs no login (verified 2026-12-22):
 
-`https://api.github.com/repos/wiggitywhitney/content-manager/actions/workflows/daily-sync.yml/runs?event=workflow_dispatch&per_page=5`
+`https://api.github.com/repos/wiggitywhitney/content-manager/actions/workflows/daily-sync.yml/runs?event=workflow_dispatch&branch=main&per_page=5`
 
 Three copies of the test each cover one slot (13:17, 17:17, or 21:17 UTC). A copy passes when a run was created within 10 minutes after its slot (Decisions 7 and 8). The `event=workflow_dispatch` filter leaves out GitHub's own late crons, so they can't hide a missed run. Google and Datadog both start runs with `workflow_dispatch`, so the check can't tell them apart. That is why only one of them may be on at a time.
 
@@ -85,7 +85,7 @@ Each item is settled in the milestone named, before anything is built on it.
 |---|---|---|
 | ~~Can a Synthetics test have three time windows in one day?~~ No. See Decision 7. | 2 | Three copies of the test, one per slot |
 | Do shared Datadog locations hit GitHub's limit of 60 anonymous requests per hour per IP? | 2 | A new GitHub token with no permissions, stored as an obfuscated Synthetics global variable. Ask Whitney first. |
-| Can a JavaScript assertion read values extracted in an earlier step? | 3 | Use the extracted values in standard assertions |
+| ~~Can a JavaScript assertion read values extracted in an earlier step?~~ Yes, with `dd.variable.get`. See Decision 10. | 3 | Use the extracted values in standard assertions |
 | Does one recurrence rule accept `BYHOUR=13,17,21;BYMINUTE=17` in UTC? | 4 | Three workflows, one per slot |
 | Does the GitHub action accept workflow inputs? | 4 | The [HTTP action](https://docs.datadoghq.com/actions/workflows/actions/) with the same GitHub connection |
 | Do scheduled workflows start on time? The docs give no guarantee. | 6 | Resume the Google job and keep it |
@@ -199,6 +199,14 @@ Another session may be implementing PRD #153 (`prds/153-automatic-fix-pull-reque
 **Rejected**: Three slots in a row for check 1, and one full UTC day for the cutover. Both block work without adding much evidence.
 **Owner**: Whitney
 
+### 10. Check 2 judges all three feeds in its last step (2026-12-23)
+**Decision**: The whitneylee.com and Bluesky steps only save whether they have a post today. The Mastodon step compares all three, so one message names every platform that is missing the post.
+**Rejected**: An assertion in each step, because the test stops at the first failure and would name only one platform.
+
+### 11. Every check emails again each day it keeps failing (2026-12-23)
+**Decision**: Set `monitor_options.renotify_interval` to 1440 minutes on all four tests.
+**Rationale**: A test that fails today stays in Alert until its window opens tomorrow. Without a repeat, failures on 2026-12-19, 12-20, and 12-21 would have sent one email, not three. A pass at the start of the next window clears the alert before the repeat is due.
+
 ## Milestones
 
 - [x] **1. Cross-posting confirmed working**: Read issue #149. If it is still open, stop and tell Whitney this PRD is waiting on it. If it is closed, run the three feed URLs from Check 2 and confirm that a whitneylee.com post made after the reconnection has a same-day post on Bluesky and on Mastodon. Record the date and the three post links in the Decision Log.
@@ -214,9 +222,10 @@ Another session may be implementing PRD #153 (`prds/153-automatic-fix-pull-reque
     - [x] Live tests created: morning `kcp-hj7-uyt`, midday `6xx-t9j-ur3`, evening `tuh-99q-vkp`. The morning test passed on demand from both locations against the real 13:17 run.
     - [x] Failed on purpose: a temporary copy expecting a 14:05 UTC run started at 14:16:00, when its window opened, and failed at both locations four times in a row. Its monitor went to Alert. The copy is deleted.
     - [x] No rate limit so far: every request returned 200.
-    - [ ] One scheduled pass (Decision 9): the midday test, after its window closes at 17:57 UTC on 2026-12-23. Record the outcome and any 403 or 429 here. Results: `GET https://api.datadoghq.com/api/v1/synthetics/tests/<public_id>/results` with the two keys from `.vals.yaml`. `status` 0 is a pass, and `run_type` 0 on a single result means it ran on schedule.
+    - [ ] One scheduled pass (Decision 9): the midday test, after its window closes at 17:57 UTC on 2026-12-23. Record the outcome and any 403 or 429 here. Results: `GET https://api.datadoghq.com/api/v1/synthetics/tests/<public_id>/results` with the two keys from `.vals.yaml`. On a single result (`/results/<result_id>`), `result.passed` says whether it passed, and `run_type` 0 means it ran on schedule. Don't use `status`: 0 there means "not alerting", which a failed run can also have.
 
-- [ ] **3. Check 2 live: the day's post appeared**: Before starting, read [Research: Datadog Synthetics API Test Definition](../docs/research/datadog-synthetics-api-test-definition.md). Step 0: Read the Decision Log entry from milestone 1. It must exist before this milestone begins — milestone 1 gates this milestone. Build the multistep test described in Check 2, with tests first. The tests run both rules against saved feed responses for: a normal day, a day with no post, a whitneylee.com post missing from Bluesky, a social-only day with no whitneylee.com post, a day whose only Bluesky entry is a repost, and a post whose UTC date differs from its local date. For the real December data, request more history than the live test does (`limit=100` on Bluesky, `limit=40` on Mastodon) and save it as a test fixture in the first session, because older posts drop out of these feeds. Keep only post dates and the repost marker in the fixture. Saved on 2026-12-23 as `tests/fixtures/synthetics/public-feeds-2026-12-23.json`; it reaches back to 2026-10-26 on all three platforms. If a day is already out of reach, build it from the dates in Check 2. Schedule the test once the evening run has had time to finish and before midnight UTC (start with 22:15 to 23:45). The alert message names the platform that is missing the post and says to check whether the queues are empty.
+- [x] **3. Check 2 live: the day's post appeared**: Before starting, read [Research: Datadog Synthetics API Test Definition](../docs/research/datadog-synthetics-api-test-definition.md). Step 0: Read the Decision Log entry from milestone 1. It must exist before this milestone begins — milestone 1 gates this milestone. Build the multistep test described in Check 2, with tests first. The tests run both rules against saved feed responses for: a normal day, a day with no post, a whitneylee.com post missing from Bluesky, a social-only day with no whitneylee.com post, a day whose only Bluesky entry is a repost, and a post whose UTC date differs from its local date. For the real December data, request more history than the live test does (`limit=100` on Bluesky, `limit=40` on Mastodon) and save it as a test fixture in the first session, because older posts drop out of these feeds. Keep only post dates and the repost marker in the fixture. Saved on 2026-12-23 as `tests/fixtures/synthetics/public-feeds-2026-12-23.json`; it reaches back to 2026-10-26 on all three platforms. If a day is already out of reach, build it from the dates in Check 2. Schedule the test once the evening run has had time to finish and before midnight UTC (start with 22:15 to 23:45). The alert message names the platform that is missing the post and says to check whether the queues are empty.
+  - Completed 2026-12-23: test `gxt-b69-xh3` passed on demand from both locations on that day's real posts. A temporary copy that judged 2026-12-20 instead of the current day failed on the live feeds, named Bluesky and Mastodon, and went to Alert. The copy is deleted.
   - Known from the saved data (2026-12-23): both rules behave as intended on real days. The posted rule fails on 2026-12-07 to 12-15, and the cross-posted rule fails on 12-19 to 12-21. The posted rule also fails on nine days from 2026-11-21 to 12-04, when most runs started late or failed. On 2026-12-04 only LinkedIn got the post, which this check can't see. No pending queue group was LinkedIn-only on 2026-12-23.
   - Done when: the live test has passed on one normal day, and the rules fail against the real feed data from 2026-12-19 to 2026-12-21.
 

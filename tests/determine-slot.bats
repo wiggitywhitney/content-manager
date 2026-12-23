@@ -81,6 +81,38 @@ setup() {
   [ "$output" = "" ]
 }
 
+@test "datadog trigger at 13 UTC resolves to morning" {
+  run "$SCRIPT" "" "datadog" "13"
+  [ "$status" -eq 0 ]
+  [ "$output" = "morning" ]
+}
+
+@test "datadog trigger at 17 UTC resolves to midday" {
+  run "$SCRIPT" "" "datadog" "17"
+  [ "$status" -eq 0 ]
+  [ "$output" = "midday" ]
+}
+
+@test "datadog trigger at 21 UTC resolves to evening" {
+  run "$SCRIPT" "" "datadog" "21"
+  [ "$status" -eq 0 ]
+  [ "$output" = "evening" ]
+}
+
+@test "datadog trigger at an unexpected hour fails instead of guessing" {
+  run --separate-stderr "$SCRIPT" "" "datadog" "14"
+  [ "$status" -ne 0 ]
+  [ "$output" = "" ]
+  [[ "$stderr" == *"datadog"* ]]
+  [[ "$stderr" == *"14"* ]]
+}
+
+@test "datadog trigger without an hour fails" {
+  run --separate-stderr "$SCRIPT" "" "datadog"
+  [ "$status" -ne 0 ]
+  [ "$output" = "" ]
+}
+
 @test "manual trigger from the Actions UI resolves to manual" {
   run --separate-stderr "$SCRIPT" "" "manual" "13"
   [ "$status" -eq 0 ]

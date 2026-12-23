@@ -25,6 +25,14 @@ One Synthetics test can run in at most one time window per day if it must run ev
 - 🟢 **A test's identifier is the string `public_id`**, not a numeric `id`. The monitor it creates has a separate `monitor_id`.
 - 🟡 **On-demand runs from many locations can take over 40 seconds.** Three of eight locations had answered by then.
 
+- 🟢 **A result's `status` is not pass or fail.** 0 means "not alerting", so a failed run can have it. Read `result.passed` from the single-result endpoint. `run_type` 0 is a scheduled run, and 3 was returned for on-demand runs.
+- 🟢 **A test in Alert sends nothing new the next day.** Set `monitor_options.renotify_interval` (minutes) to repeat the email.
+
+### Multistep tests
+
+- 🟢 **Tested:** a step's `extractedValuesFromScript` can call `dd.variable.set(name, value)`, and a later step's JavaScript assertion can read it with `dd.variable.get(name)`.
+- 🟢 **Tested:** `{{synthetics.failed_step.failure.message}}` in the notification renders the failed assertion's custom message, wrapped in a JSON array.
+
 ### Scheduling
 
 - **Source says:** each timeframe requires `day` (integer, 1 to 7), `from`, and `to`; `scheduling` requires `timeframes` and `timezone`. ([OpenAPI definition](https://github.com/DataDog/datadog-api-client-typescript/blob/master/.generator/schemas/v1/openapi.yaml))
