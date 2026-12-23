@@ -5,8 +5,8 @@
   "main": "index.js",
   "scripts": {
     "test": "jest",
-    "test:integration": "NODE_OPTIONS=--experimental-vm-modules npx jest --config jest.integration.config.js",
-    "test:e2e": "NODE_OPTIONS=--experimental-vm-modules npx jest --config jest.e2e.config.js",
+    "test:integration": "NODE_OPTIONS=\"--experimental-vm-modules ${NODE_OPTIONS:-}\" npx jest --config jest.integration.config.js",
+    "test:e2e": "NODE_OPTIONS=\"--experimental-vm-modules ${NODE_OPTIONS:-}\" npx jest --config jest.e2e.config.js",
     "sync": "vals exec -f .vals.yaml -- node src/sync-content.js",
     "sync:test": "DRY_RUN=true LOG_LEVEL=DEBUG vals exec -i -f .vals.yaml -- node -r dotenv/config src/sync-content.js",
     "delete-old-posts": "vals exec -f .vals.yaml -- node src/delete-old-posts.js",
@@ -23,6 +23,9 @@
   },
   "type": "commonjs",
   "jest": {
+    "setupFiles": [
+      "<rootDir>/tests/setup/remove-datadog-key.js"
+    ],
     "testPathIgnorePatterns": [
       "/node_modules/",
       "/tests/integration/",
@@ -30,6 +33,7 @@
     ]
   },
   "devDependencies": {
+    "dd-trace": "^6.32.0",
     "jest": "^30.3.0"
   },
   "dependencies": {
