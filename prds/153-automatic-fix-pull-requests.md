@@ -2,7 +2,7 @@
 
 **GitHub Issue**: [#153](https://github.com/wiggitywhitney/content-manager/issues/153)
 
-**Status**: Not Started
+**Status**: In Progress
 
 **Priority**: Medium
 
@@ -130,6 +130,9 @@ Another session may be implementing PRD #152 (`prds/152-datadog-trigger-and-synt
 ## Milestones
 
 - [ ] **1. Tests run on every pull request**: Add `.github/workflows/pr-tests.yml`, triggered by `pull_request`, with `permissions: contents: read`. It runs `npm ci`, `npm test`, and `bats tests/*.bats` on Node 22, with no secrets. First run both suites locally with no credentials (without `vals exec`) and list every test that needs a secret or a locally installed tool such as `vals`. For each one, install the tool in CI or explain in the PRD why it can't run there. Do not skip a test silently. Leave the integration and e2e suites out, because they need Google credentials (see Safety Rules).
+  - Local check (2026-12-23): with no credentials, an empty home folder, and only the system tools and Node on `PATH`, all 783 Jest tests and all 35 bats tests passed and none were skipped. No test needs a secret. The tests that involve `gcloud` and `gh` use stubs, and `vals` is only checked as text in files. bats is the only tool CI has to install.
+  - Gotcha: GitHub also skips `pull_request` workflows when the newest commit message contains `[skip ci]`. Never use it on the last commit pushed to a pull request, or the tests don't run.
+  - Gotcha: 1,875 `node_modules` files are tracked in git, and `npm ci` changes most of them. Stage files by path, and leave those changes out of commits.
   - Done when: a pull request shows a passing check, and a temporary commit with a broken test shows a failing one. Remove that commit before merging.
 
 - [ ] **2. Test Optimization reporting**: Read [JavaScript and TypeScript Tests](https://docs.datadoghq.com/cicd/test_optimization/setup/javascript/) first. Run `/research Datadog Test Optimization for Jest 30 on GitHub Actions: agentless setup compared with the auto-instrumentation GitHub Action, and behavior when DD_API_KEY is missing` and include its full output. Then:

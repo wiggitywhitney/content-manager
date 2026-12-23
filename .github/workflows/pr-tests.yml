@@ -1,0 +1,51 @@
+name: Pull Request Tests
+
+# Runs the unit and bats tests on every pull request.
+# Pull request code, including branches pushed by automated tools, runs with whatever this
+# workflow can read. Never give it a Google or social platform credential, and never use a
+# trigger that runs untrusted code with this repo's credentials. The integration and e2e suites
+# need Google credentials, so they run in daily-sync.yml instead.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run unit tests
+        run: npm test
+
+  bats-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install bats
+        run: sudo apt-get update && sudo apt-get install -y bats
+
+      - name: Run bats tests
+        run: bats tests/*.bats
