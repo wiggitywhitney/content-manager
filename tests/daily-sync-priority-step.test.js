@@ -224,21 +224,21 @@ describe('Determine post priority step (two-post mode)', () => {
     expect(nodeCalls).not.toContain('src/evening-catch-up.js');
   });
 
-  test('Cloud Scheduler evening dispatch posts as the evening slot', () => {
-    const { status, outputs } = runPriorityStep({ schedule: '', trigger: 'cloud-scheduler', utcHour: '21', catchUp: 'error', twoPosts: 'true' });
+  test.each(['cloud-scheduler', 'datadog'])('%s evening dispatch posts as the evening slot', (trigger) => {
+    const { status, outputs } = runPriorityStep({ schedule: '', trigger, utcHour: '21', catchUp: 'error', twoPosts: 'true' });
     expect(status).toBe(0);
     expect(outputs.is_morning_slot).toBe('false');
     expect(outputs.skip_run).toBe('false');
   });
 });
 
-describe('Determine post priority step (Cloud Scheduler dispatches, single-post mode)', () => {
+describe.each(['cloud-scheduler', 'datadog'])('Determine post priority step (%s dispatches, single-post mode)', (trigger) => {
   test.each([
     ['13', 'morning'],
     ['17', 'midday'],
     ['21', 'evening'],
   ])('dispatch at %s UTC checks posted-today as the %s slot', (utcHour, slot) => {
-    const { status, outputs, nodeCalls } = runPriorityStep({ schedule: '', trigger: 'cloud-scheduler', utcHour, catchUp: 'catch_up' });
+    const { status, outputs, nodeCalls } = runPriorityStep({ schedule: '', trigger, utcHour, catchUp: 'catch_up' });
     expect(status).toBe(0);
     expect(outputs.skip_run).toBe('false');
     expect(outputs.is_morning_slot).toBe('true');
@@ -246,7 +246,7 @@ describe('Determine post priority step (Cloud Scheduler dispatches, single-post 
   });
 
   test('dispatch at 17 UTC skips when the morning dispatch already posted', () => {
-    const { status, outputs } = runPriorityStep({ schedule: '', trigger: 'cloud-scheduler', utcHour: '17', catchUp: 'skip' });
+    const { status, outputs } = runPriorityStep({ schedule: '', trigger, utcHour: '17', catchUp: 'skip' });
     expect(status).toBe(0);
     expect(outputs.skip_run).toBe('true');
   });
@@ -258,7 +258,7 @@ describe('Determine post priority step (Cloud Scheduler dispatches, single-post 
   });
 
   test('dispatch at an unexpected hour fails the Determine slot step', () => {
-    const { status, slot, stderr } = runSlotStep({ schedule: '', trigger: 'cloud-scheduler', utcHour: '14' });
+    const { status, slot, stderr } = runSlotStep({ schedule: '', trigger, utcHour: '14' });
     expect(status).not.toBe(0);
     expect(slot).toBeUndefined();
     expect(stderr).toContain('matches no slot');

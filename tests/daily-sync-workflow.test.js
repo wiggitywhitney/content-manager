@@ -235,7 +235,7 @@ describe('daily-sync workflow', () => {
     });
   });
 
-  describe('Cloud Scheduler trigger', () => {
+  describe('Cloud Scheduler and Datadog triggers', () => {
     let dailySyncSteps;
     let slotStep;
 
@@ -248,7 +248,7 @@ describe('daily-sync workflow', () => {
       const trigger = workflow.on.workflow_dispatch.inputs.trigger;
       expect(trigger.type).toBe('choice');
       expect(trigger.default).toBe('manual');
-      expect(trigger.options).toEqual(['manual', 'cloud-scheduler']);
+      expect(trigger.options).toEqual(['manual', 'cloud-scheduler', 'datadog']);
     });
 
     test('Determine slot step runs before Determine post priority', () => {

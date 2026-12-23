@@ -1,0 +1,75 @@
+{
+  "public_id": "kcp-hj7-uyt",
+  "name": "content-manager: daily-sync started on time (morning)",
+  "type": "api",
+  "subtype": "http",
+  "status": "live",
+  "message": "{{#is_alert}}\nThe 13:17 UTC daily-sync run did not start within 10 minutes. The scheduled trigger didn't start it, or GitHub's run history couldn't be read. The failed assertion in the test result says which.\n\nCheck the runs that the trigger started:\nhttps://github.com/wiggitywhitney/content-manager/actions/workflows/daily-sync.yml?query=event%3Aworkflow_dispatch\n\nDo not trigger the workflow by hand without first checking whether a post already went out today. A manual run can post to social platforms.\n\n@wiggitywhitney@gmail.com\n{{/is_alert}}",
+  "tags": [
+    "service:content-manager"
+  ],
+  "locations": [
+    "aws:us-east-2",
+    "aws:ca-central-1"
+  ],
+  "config": {
+    "request": {
+      "method": "GET",
+      "url": "https://api.github.com/repos/wiggitywhitney/content-manager/actions/workflows/daily-sync.yml/runs?event=workflow_dispatch&branch=main&per_page=5"
+    },
+    "assertions": [
+      {
+        "type": "javascript",
+        "code": "if (dd.response.statusCode !== 200) dd.expect(dd.response.statusCode, 'GitHub returned status ' + dd.response.statusCode).to.equal(200);\nconst today = new Date().toISOString().slice(0, 10);\nconst slot = Date.parse(today + 'T13:17:00Z');\nconst deadline = Date.parse(today + 'T13:27:00Z');\nconst runs = JSON.parse(dd.response.body).workflow_runs;\nconst onTime = runs.some((run) => Date.parse(run.created_at) >= slot && Date.parse(run.created_at) <= deadline);\nconst newest = runs.length ? runs[0].created_at : 'none';\ndd.expect(onTime, 'No daily-sync run was created between 13:17 and 13:27 UTC on ' + today + '. Newest run: ' + newest).to.equal(true);"
+      }
+    ]
+  },
+  "options": {
+    "tick_every": 300,
+    "min_failure_duration": 600,
+    "min_location_failed": 2,
+    "monitor_options": {
+      "renotify_interval": 1440
+    },
+    "scheduling": {
+      "timezone": "UTC",
+      "timeframes": [
+        {
+          "day": 1,
+          "from": "13:27",
+          "to": "13:57"
+        },
+        {
+          "day": 2,
+          "from": "13:27",
+          "to": "13:57"
+        },
+        {
+          "day": 3,
+          "from": "13:27",
+          "to": "13:57"
+        },
+        {
+          "day": 4,
+          "from": "13:27",
+          "to": "13:57"
+        },
+        {
+          "day": 5,
+          "from": "13:27",
+          "to": "13:57"
+        },
+        {
+          "day": 6,
+          "from": "13:27",
+          "to": "13:57"
+        },
+        {
+          "day": 7,
+          "from": "13:27",
+          "to": "13:57"
+        }
+      ]
+    }
+  }
+}

@@ -5,8 +5,8 @@ set -euo pipefail
 
 # Usage: determine-slot.sh SCHEDULE [TRIGGER] [UTC_HOUR]
 #   SCHEDULE  github.event.schedule: set on cron runs, empty on workflow_dispatch
-#   TRIGGER   the workflow_dispatch `trigger` input: manual (Actions UI) or cloud-scheduler
-#   UTC_HOUR  the hour the run started, used only for cloud-scheduler dispatches
+#   TRIGGER   the workflow_dispatch `trigger` input: manual (Actions UI), cloud-scheduler, or datadog
+#   UTC_HOUR  the hour the run started, used only for cloud-scheduler and datadog dispatches
 schedule="${1:-}"
 trigger="${2:-}"
 utc_hour="${3:-}"
@@ -35,21 +35,21 @@ case "$trigger" in
     # workflow_dispatch from the Actions UI has no schedule string
     echo manual
     ;;
-  cloud-scheduler)
-    # Cloud Scheduler dispatches start within seconds of the slot time, so the start hour
+  cloud-scheduler|datadog)
+    # Scheduled dispatches start within seconds of the slot time, so the start hour
     # identifies the slot. Any other hour means something is wrong; fail rather than guess.
     case "$utc_hour" in
       13) echo morning ;;
       17) echo midday ;;
       21) echo evening ;;
       *)
-        echo "[determine-slot] cloud-scheduler run started at UTC hour '${utc_hour}', which matches no slot (13, 17, 21)" >&2
+        echo "[determine-slot] ${trigger} run started at UTC hour '${utc_hour}', which matches no slot (13, 17, 21)" >&2
         exit 1
         ;;
     esac
     ;;
   *)
-    echo "[determine-slot] Unknown trigger '${trigger}' — expected manual or cloud-scheduler" >&2
+    echo "[determine-slot] Unknown trigger '${trigger}' — expected manual, cloud-scheduler, or datadog" >&2
     exit 1
     ;;
 esac
