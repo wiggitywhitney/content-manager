@@ -93,7 +93,7 @@ Alternative: the "Fix frequent errors for a repo" automation template, which sca
 - Whether the action accepts workflow inputs. The run must send `trigger`, or `scripts/determine-slot.sh` treats it as manual. If it does not, use the HTTP action.
 - The docs give no guarantee of on-time starts. Measure it.
 
-**Cutover:** only one trigger is on at a time. Google is deleted after one full day of three on-time runs plus the day's post. The steps are in [PRD #152](../../prds/152-datadog-trigger-and-synthetics.md).
+**Cutover:** only one trigger is on at a time. Google is deleted after two on-time runs in a row on the Datadog trigger. The steps are in [PRD #152](../../prds/152-datadog-trigger-and-synthetics.md).
 
 ### 3. Other products
 

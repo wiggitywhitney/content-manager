@@ -21,7 +21,7 @@ Nothing checks the results from the outside either:
 1. Build two kinds of Datadog Synthetics check against the current Google trigger, so they are known to work before anything changes.
 2. Add a scheduled Datadog workflow that starts `daily-sync.yml`.
 3. Pause the Google job and turn the Datadog workflow on.
-4. Delete the Google pieces after the checks pass for one full day on the Datadog trigger.
+4. Delete the Google pieces after the checks pass for two slots in a row on the Datadog trigger (Decision 9).
 
 ## User Experience
 
@@ -124,7 +124,7 @@ Another session may be implementing PRD #153 (`prds/153-automatic-fix-pull-reque
 
 ## Success Criteria
 
-- For one full UTC day on the Datadog trigger, runs are created within 10 minutes of 13:17, 17:17, and 21:17, and both checks pass.
+- On the Datadog trigger, the 17:17 and 21:17 UTC runs of one day are created within 10 minutes, and both checks pass (Decision 9).
 - Each check has been seen to fail on bad data, not only to pass.
 - No Google Cloud Scheduler job, workflow, or dispatch service account remains.
 - Whitney gets no email on a normal day.
@@ -152,6 +152,7 @@ Another session may be implementing PRD #153 (`prds/153-automatic-fix-pull-reque
 **Rejected**: Moving the trigger first and adding checks later.
 
 ### 2. No overlap, one full day of proof (2026-12-22)
+**Changed by Decision 9**: the no-overlap rule stands, but the proof is two slots, not a full day.
 **Decision**: Only one trigger is on at a time. The Google pieces are deleted after one full day of three on-time runs plus the day's post.
 **Rationale**: The checks can't tell the two triggers apart, and Whitney doesn't want a long side-by-side trial.
 **Rejected**: Running both for a week. Deleting Google after a single on-time slot.
@@ -187,6 +188,17 @@ Another session may be implementing PRD #153 (`prds/153-automatic-fix-pull-reque
 **Rationale**: GitHub counts its 60 anonymous requests per hour by IP address, and Datadog's locations share addresses with other customers. A missed run fails everywhere, but a rate limit usually affects one address. One sample showed 49 to 53 requests left, so no GitHub token is needed now.
 **Rejected**: One location, because a single rate-limited address could send a false alert.
 
+### 9. Shorter waits before moving on (2026-12-23)
+**Decision**: No milestone waits a full day.
+- Check 1 is proven by one scheduled pass, plus the deliberate failure already recorded.
+- The cutover happens in the afternoon, after the Google-started morning run has posted. The 17:17 and 21:17 UTC slots of that day prove the Datadog trigger.
+- Google is deleted once both slots pass.
+
+**Rationale**: The checks watch every slot and send an email when one is missed, so nobody has to wait and watch. All three slots share one schedule. Switching after the day's post is out also means the first two Datadog runs should find it and skip, so there is little chance of an extra post.
+**Accepted risk**: Google is gone before Datadog has started a morning run. If that run is missed, check 1 emails about 20 minutes after the slot, and the midday run catches up the post.
+**Rejected**: Three slots in a row for check 1, and one full UTC day for the cutover. Both block work without adding much evidence.
+**Owner**: Whitney
+
 ## Milestones
 
 - [x] **1. Cross-posting confirmed working**: Read issue #149. If it is still open, stop and tell Whitney this PRD is waiting on it. If it is closed, run the three feed URLs from Check 2 and confirm that a whitneylee.com post made after the reconnection has a same-day post on Bluesky and on Mastodon. Record the date and the three post links in the Decision Log.
@@ -196,13 +208,13 @@ Another session may be implementing PRD #153 (`prds/153-automatic-fix-pull-reque
   - Write failing tests for a definition file in `datadog/synthetics/`. They cover the message rules in Safety Rules, and they run the assertion code against saved GitHub responses for an on-time run, a run 11 minutes late, no run, and an empty list.
   - Write the definition and the apply script. Each test runs only in a window that starts 10 minutes after its slot (three tests, per Decision 7).
   - Ask Whitney to confirm that the application key may write Synthetics tests, if the API returns 403.
-  - Done when: the live test has passed after three slots in a row on the Google trigger, and it has failed at least once on purpose (for example, a temporary copy with notifications removed that expects a slot at an hour with no run; delete the copy afterward). Record whether any result showed a GitHub rate limit (status 403 or 429).
+  - Done when: one of the live tests has passed on its schedule on the Google trigger (Decision 9), and it has failed at least once on purpose (for example, a temporary copy with notifications removed that expects a slot at an hour with no run; delete the copy afterward). Record whether any result showed a GitHub rate limit (status 403 or 429).
   - Progress (2026-12-23):
     - [x] Tests, definitions, and `src/apply-datadog-synthetic.js` written. The application key can write Synthetics tests.
     - [x] Live tests created: morning `kcp-hj7-uyt`, midday `6xx-t9j-ur3`, evening `tuh-99q-vkp`. The morning test passed on demand from both locations against the real 13:17 run.
     - [x] Failed on purpose: a temporary copy expecting a 14:05 UTC run started at 14:16:00, when its window opened, and failed at both locations four times in a row. Its monitor went to Alert. The copy is deleted.
     - [x] No rate limit so far: every request returned 200.
-    - [ ] Three slots in a row pass on their schedule: 2026-12-23 17:17, 2026-12-23 21:17, and 2026-12-24 13:17 UTC. Read each test's results after its window closes, and record the outcome and any 403 or 429 here. Results: `GET https://api.datadoghq.com/api/v1/synthetics/tests/<public_id>/results` with the two keys from `.vals.yaml`. `status` 0 is a pass, and `run_type` 0 on a single result means it ran on schedule.
+    - [ ] One scheduled pass (Decision 9): the midday test, after its window closes at 17:57 UTC on 2026-12-23. Record the outcome and any 403 or 429 here. Results: `GET https://api.datadoghq.com/api/v1/synthetics/tests/<public_id>/results` with the two keys from `.vals.yaml`. `status` 0 is a pass, and `run_type` 0 on a single result means it ran on schedule.
 
 - [ ] **3. Check 2 live: the day's post appeared**: Before starting, read [Research: Datadog Synthetics API Test Definition](../docs/research/datadog-synthetics-api-test-definition.md). Step 0: Read the Decision Log entry from milestone 1. It must exist before this milestone begins — milestone 1 gates this milestone. Build the multistep test described in Check 2, with tests first. The tests run both rules against saved feed responses for: a normal day, a day with no post, a whitneylee.com post missing from Bluesky, a social-only day with no whitneylee.com post, a day whose only Bluesky entry is a repost, and a post whose UTC date differs from its local date. For the real December data, request more history than the live test does (`limit=100` on Bluesky, `limit=40` on Mastodon) and save it as a test fixture in the first session, because older posts drop out of these feeds. Keep only post dates and the repost marker in the fixture. Saved on 2026-12-23 as `tests/fixtures/synthetics/public-feeds-2026-12-23.json`; it reaches back to 2026-10-26 on all three platforms. If a day is already out of reach, build it from the dates in Check 2. Schedule the test once the evening run has had time to finish and before midnight UTC (start with 22:15 to 23:45). The alert message names the platform that is missing the post and says to check whether the queues are empty.
   - Known from the saved data (2026-12-23): both rules behave as intended on real days. The posted rule fails on 2026-12-07 to 12-15, and the cross-posted rule fails on 12-19 to 12-21. The posted rule also fails on nine days from 2026-11-21 to 12-04, when most runs started late or failed. On 2026-12-04 only LinkedIn got the post, which this check can't see. No pending queue group was LinkedIn-only on 2026-12-23.
@@ -220,18 +232,19 @@ Another session may be implementing PRD #153 (`prds/153-automatic-fix-pull-reque
 - [ ] **5. daily-sync accepts the Datadog trigger**: Write failing tests in `tests/determine-slot.bats` and `tests/daily-sync-workflow.test.js`, then add `datadog` beside `cloud-scheduler` in `scripts/determine-slot.sh` and in the `trigger` options in `daily-sync.yml`. Keep `cloud-scheduler` working, because Google is still the live trigger. Search for other uses with `grep -rn "cloud-scheduler" src scripts tests .github`.
   - Done when: the change is merged to `main` and the next Google-started run still succeeds.
 
-- [ ] **6. Cutover**: Step 0: Read the Decision Log entries from milestone 4. They must exist before this milestone begins — milestone 4 gates this milestone. Confirm milestones 2, 3, and 5 are done. Check 1 is three tests (Decision 7), so look at all three. List the commands for Whitney and get approval before running them. Then, after the 21:17 UTC run has finished:
+- [ ] **6. Cutover**: Step 0: Read the Decision Log entries from milestone 4. They must exist before this milestone begins — milestone 4 gates this milestone. Confirm milestones 2, 3, and 5 are done. Check 1 is three tests (Decision 7). Confirm that all three are live and none is alerting. List the commands for Whitney and get approval before running them. Do the cutover between the end of the 13:17 UTC run and 17:00 UTC, on a day when a managed post has already gone out (Decision 9). If none has, wait for a day when one has, because the first Datadog run would post. Then:
   1. Pause Google: `gcloud scheduler jobs pause content-manager-daily-sync --location=us-central1 --project=demoo-ooclock`
   2. Confirm its state is `PAUSED`.
   3. Set `published: true` in the workflow definition and apply it.
 
-  Check each slot of the next UTC day with `gh run list --workflow daily-sync.yml --event workflow_dispatch --limit 5 --json createdAt,conclusion,url`. A later session can do this, because the run history and test results are kept. If any slot has no run within 10 minutes, unpublish the Datadog workflow, resume the Google job (`gcloud scheduler jobs resume` with the same flags), and record what happened in the Decision Log.
-  - Done when: the Decision Log holds the three run links and creation times for one full UTC day, and both checks passed that day.
+  Check the 17:17 and 21:17 UTC slots of the same day with `gh run list --workflow daily-sync.yml --event workflow_dispatch --limit 5 --json createdAt,conclusion,url`. A later session can do this, because the run history and test results are kept. If any slot has no run within 10 minutes, unpublish the Datadog workflow, resume the Google job (`gcloud scheduler jobs resume` with the same flags), and record what happened in the Decision Log.
+  - Done when: the Decision Log holds the two run links and creation times, the midday and evening tests of check 1 passed on schedule, and check 2 passed that day.
 
-- [ ] **7. Google removed and docs updated**: Step 0: Read the cutover entry in the Decision Log. It must show three on-time runs and both checks passing before this milestone begins — milestone 6 gates this milestone. Get Whitney's approval, then run `scripts/teardown-cloud-scheduler.sh`. Confirm the job, workflow, and service account are gone. Keep the `github-token` secret, because other repos use it. Then:
+- [ ] **7. Google removed and docs updated**: Step 0: Read the cutover entry in the Decision Log. It must show two on-time runs and both checks passing before this milestone begins (Decision 9) — milestone 6 gates this milestone. Get Whitney's approval, then run `scripts/teardown-cloud-scheduler.sh`. Confirm the job, workflow, and service account are gone. Keep the `github-token` secret, because other repos use it. Then:
   - Delete the files listed under Files, and remove `cloud-scheduler` from `determine-slot.sh`, `daily-sync.yml`, and the tests.
   - In `.claude/CLAUDE.md`, replace the Cloud Scheduler trigger section with the Datadog trigger, and add the two checks to Monitoring. Include how to check, apply, and remove each piece.
   - Add `scripts/teardown-datadog-trigger.sh`, which deletes the workflow and every Synthetics test (three for check 1, plus check 2; Decision 7) by the IDs in the committed files, with a bats test. Do not run it.
   - Update the trigger descriptions in PRD #145, PRD #125, and issue #143.
+  - Record the result of the first morning run that Datadog starts (Decision 9). This does not block the other steps.
   - Update `docs/research/datadog-dogfooding.md` with what was learned, and `PROGRESS.md`.
   - Done when: `grep -rniE "cloud.scheduler|cloud.workflows" --exclude-dir=node_modules --exclude-dir=.git .` finds only history (research files, `PROGRESS.md`, journals, finished PRDs, and this PRD), and all test suites pass.
