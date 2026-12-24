@@ -86,7 +86,7 @@ Failure monitor alerts → Autonomous Ops scope → Bits Investigation → Bits 
 
 | Question | Milestone | Fallback |
 |---|---|---|
-| Does Bits Code use the custom GitHub app or the official one (Decisions 10 and 11)? | 4 | Read the pull request's author, and record it |
+| Does Bits Code use the custom GitHub app or the official one (Decisions 10 and 11)? | 4 | Read `performed_via_github_app` from `gh api repos/wiggitywhitney/content-manager/issues/<PR number>`, and record it. The author alone may not tell: when the Bits Code setting "Create pull and merge requests as Bits Code" is off, the author is the person who started the session. |
 | Did the manual mapping of the service `content-manager` take effect? | 3 | Choose the repo by hand when starting a session. Milestone 5 needs another answer. |
 | Does Bits Code find this repo's instructions at `.claude/CLAUDE.md`? The docs name only `CLAUDE.md`, `AGENTS.md`, and `.claude/skills/`. | 3 | Add a root `AGENTS.md` that points to it |
 | Can an investigation be started by hand on a past alert? | 5 | Wait for the next real failure |
