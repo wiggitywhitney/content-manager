@@ -12,7 +12,7 @@
 
 Updated 2026-12-24.
 
-**Where work stands:** Milestones 1 and 2 are on `main` ([PR #156](https://github.com/wiggitywhitney/content-manager/pull/156)). Milestone 3 is done (Decisions 12 and 13). Milestone 4 has not started. Issue #153 stays open.
+**Where work stands:** Milestones 1 and 2 are on `main` ([PR #156](https://github.com/wiggitywhitney/content-manager/pull/156)). Milestone 3 is done (Decisions 12 and 13). Milestone 4 has not started. The milestone 3 changes are only in this PRD and `PROGRESS.md`. They are pushed to this branch, with no pull request yet. They don't need to be on `main` before milestone 4. Issue #153 stays open.
 
 **Check first**, before any new work:
 1. Move the session into the existing worktree, `.claude/worktrees/prd-153`. Confirm with `pwd` and `git branch --show-current`.
@@ -20,23 +20,25 @@ Updated 2026-12-24.
 3. Run `gh issue view 138 --repo wiggitywhitney/content-manager --json state`. Milestone 4 needs #138 to be open.
 4. Read Decisions 9 to 13 and "Gotchas in the Datadog and GitHub UI" below.
 
-**Resume at:** Milestone 4, the Bits Code trial on #138. Whitney said on 2026-12-24 not to start it until they say so. Ask first.
+**Resume at:** Milestone 4, the Bits Code trial on #138. Whitney said on 2026-12-24 not to start it until they say so. Ask first. Then Whitney opens [Bits Code](https://app.datadoghq.com/code) in the "Datadog" org, chooses the repo `wiggitywhitney/content-manager`, and pastes in the text of #138.
 
 **Open:**
 - Milestone 5: the service `content-manager` is still not mapped to this repo (milestone 3, step 3).
 - The Bits Code repository settings still show the `wiggitywhitney` GitHub account as `INCOMPLETE`. The likely cause is the official app's unaccepted permission request (Decision 11); leave that request unaccepted. It did not block the environment or a session.
-- The Chrome window described under the gotchas below is still open because the PRD #152 session is using it. Before closing it, check that the PRD #152 session is finished, and ask Whitney.
-- Whitney: commit the global rule changes in the `claude-config-live` repo: the "Code Review Triage" section in `global/CLAUDE.md`, `rules/datadog-test-optimization-gotchas.md`, and its row in `rules/README.md`. As of the morning of 2026-12-24 they were active on this laptop but uncommitted, because that repo has other uncommitted work.
+- The Chrome window described under the gotchas below is still open because the PRD #152 session is using it, and Whitney will enter a private key there. Before closing it, ask that session whether it is finished (on 2026-12-24 `ListAgents` showed it as "PRD #152 Datadog daily-sync trigger"), then ask Whitney. If that session is gone, ask Whitney only.
+- Whitney: commit the global rule changes in the `claude-config-live` repo: the "Code Review Triage" section in `global/CLAUDE.md`, `rules/datadog-test-optimization-gotchas.md`, and its row in `rules/README.md`. As of 2026-12-24 they are active on this laptop but uncommitted, because that repo has other uncommitted work.
 
 **Gotchas in the Datadog and GitHub UI:**
 - Whitney's work login (`whitney.lee@datadoghq.com`) has two Datadog orgs. Use the one shown as "Datadog" (ID 1347373), which has the content-manager monitors. "Datadog HQ" is the shared company org, where auto-push is on for everyone. Check the org name at the top right before changing anything.
 - Whitney asked for the UI work to be done with Playwright. It drives a separate Chrome window with its own profile, and Whitney signs in there by hand. If the window is gone, run `mkdir -p -m 700 /tmp/prd153-browser/profile`, then start it with `"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --remote-debugging-port=9333 --remote-debugging-address=127.0.0.1 --user-data-dir=/tmp/prd153-browser/profile --no-first-run https://app.datadoghq.com/code` in the background, then connect with `chromium.connectOverCDP('http://127.0.0.1:9333')`. A copy of `playwright-core` is under `~/.npm/_npx/`. Ask before anything that creates or changes a setting.
 - Open new tabs in that window and leave Whitney's own tabs alone. Personal pages were open there on 2026-12-24, so ask before closing it. When neither PRD needs it, close it and delete `/tmp/prd153-browser`, which holds the signed-in profile.
 - For GitHub, sign in with the username `wiggitywhitney`. Signing in with an email address failed.
+- When Datadog's GitHub sign-in shows "Single sign-on to your organization", click the gray Continue button. The green Authorize button beside "Datadog, Inc." gives the connection access to the company's GitHub organization, which this work doesn't need. Whitney was told this on 2026-12-24, and which button was used was not checked.
 - Datadog's custom GitHub app form resets every permission to its defaults, including Actions: Write, when the account type changes. For a personal account it also sends Members: Write without showing it. Choose the account type first, and check the permissions on GitHub before installing.
 
 **Gotchas when opening and merging a pull request:**
 - CodeRabbit's check shows `pass` even when it reviewed nothing. Read the description: `Review paused` or `Review rate limited` means the commit was not reviewed. A pause has no timer. Push everything first, then comment `@coderabbitai review` once.
+- A second local `coderabbit review` can report zero findings without reviewing the new commit. Its last line then says `No fresh detailed file review was performed` and `"reused":true`. Add `--fresh` to get a real review.
 - A local hook blocks `gh pr merge` when it can't look up the CodeRabbit status. On 2026-12-23 it blocked a multi-command script that passed the repo name in a shell variable. The same merge worked as a single command with `--repo wiggitywhitney/content-manager` written out. The cause was not confirmed.
 - `main` can move while a review runs. Fetch again right before merging. If `main` has moved, merge it, retest, push, and get a new review.
 - `gh api` calls to repos in the `DataDog` GitHub organization fail because of its single sign-on rule. Read those public files with `curl` and no login.
