@@ -12,26 +12,26 @@
 
 Updated 2026-12-24.
 
-**Where work stands:** Milestones 1 and 2 are on `main` ([PR #156](https://github.com/wiggitywhitney/content-manager/pull/156)). Milestone 3 is in progress: steps 1 and 2 are done, step 3 was saved but does not show in Datadog, and steps 4 and 5 and the question to Bits Code are left. Nothing has been created for step 4. Issue #153 stays open.
+**Where work stands:** Milestones 1 and 2 are on `main` ([PR #156](https://github.com/wiggitywhitney/content-manager/pull/156)). Milestone 3 is done (Decisions 12 and 13). Milestone 4 has not started. Issue #153 stays open.
 
 **Check first**, before any new work:
 1. Move the session into the existing worktree, `.claude/worktrees/prd-153`. Confirm with `pwd` and `git branch --show-current`.
-2. Run `git fetch origin && git merge --no-edit origin/main`, then `npm test` and `bats tests/*.bats`. The last full run (2026-12-23) passed 911 Jest tests and 40 bats tests with none skipped.
+2. Run `git fetch origin && git merge --no-edit origin/main`, then `npm test` and `bats tests/*.bats`. The last full run (2026-12-24) passed 911 Jest tests and 40 bats tests with none skipped.
 3. Run `gh issue view 138 --repo wiggitywhitney/content-manager --json state`. Milestone 4 needs #138 to be open.
-4. Read Decisions 9 to 11 and "Gotchas in the Datadog and GitHub UI" below.
+4. Read Decisions 9 to 13 and "Gotchas in the Datadog and GitHub UI" below.
 
-**Resume at:** Milestone 3, step 4, the Bits Code environment. Whitney was asked on 2026-12-24 whether to create it, run its setup command, and save it if it passes, and has not answered. Ask again before creating it.
+**Resume at:** Milestone 4, the Bits Code trial on #138. Whitney said on 2026-12-24 not to start it until they say so. Ask first.
 
 **Open:**
-- Whitney: approve the environment (step 4).
-- Next session: find out whether the `content-manager` service mapping took effect (step 3).
-- Next session: the Bits Code repository settings still show the `wiggitywhitney` GitHub account as `INCOMPLETE`. The likely cause is the official app's unaccepted permission request (Decision 11). It is not known whether this blocks a session, or which of the two GitHub apps Bits Code uses.
-- Whitney: commit the global rule changes in the `claude-config-live` repo: the "Code Review Triage" section in `global/CLAUDE.md`, `rules/datadog-test-optimization-gotchas.md`, and its row in `rules/README.md`. They are active on this laptop but uncommitted, because that repo has other uncommitted work.
+- Milestone 5: the service `content-manager` is still not mapped to this repo (milestone 3, step 3).
+- The Bits Code repository settings still show the `wiggitywhitney` GitHub account as `INCOMPLETE`. The likely cause is the official app's unaccepted permission request (Decision 11); leave that request unaccepted. It did not block the environment or a session.
+- The Chrome window described under the gotchas below is still open because the PRD #152 session is using it. Before closing it, check that the PRD #152 session is finished, and ask Whitney.
+- Whitney: commit the global rule changes in the `claude-config-live` repo: the "Code Review Triage" section in `global/CLAUDE.md`, `rules/datadog-test-optimization-gotchas.md`, and its row in `rules/README.md`. As of the morning of 2026-12-24 they were active on this laptop but uncommitted, because that repo has other uncommitted work.
 
 **Gotchas in the Datadog and GitHub UI:**
 - Whitney's work login (`whitney.lee@datadoghq.com`) has two Datadog orgs. Use the one shown as "Datadog" (ID 1347373), which has the content-manager monitors. "Datadog HQ" is the shared company org, where auto-push is on for everyone. Check the org name at the top right before changing anything.
 - Whitney asked for the UI work to be done with Playwright. It drives a separate Chrome window with its own profile, and Whitney signs in there by hand. If the window is gone, run `mkdir -p -m 700 /tmp/prd153-browser/profile`, then start it with `"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --remote-debugging-port=9333 --remote-debugging-address=127.0.0.1 --user-data-dir=/tmp/prd153-browser/profile --no-first-run https://app.datadoghq.com/code` in the background, then connect with `chromium.connectOverCDP('http://127.0.0.1:9333')`. A copy of `playwright-core` is under `~/.npm/_npx/`. Ask before anything that creates or changes a setting.
-- Open new tabs in that window and leave Whitney's own tabs alone. Personal pages were open there on 2026-12-24, so ask before closing it. When milestone 3 is done, close it and delete `/tmp/prd153-browser`, which holds the signed-in profile.
+- Open new tabs in that window and leave Whitney's own tabs alone. Personal pages were open there on 2026-12-24, so ask before closing it. When neither PRD needs it, close it and delete `/tmp/prd153-browser`, which holds the signed-in profile.
 - For GitHub, sign in with the username `wiggitywhitney`. Signing in with an email address failed.
 - Datadog's custom GitHub app form resets every permission to its defaults, including Actions: Write, when the account type changes. For a personal account it also sends Members: Write without showing it. Choose the account type first, and check the permissions on GitHub before installing.
 
@@ -86,9 +86,8 @@ Failure monitor alerts → Autonomous Ops scope → Bits Investigation → Bits 
 
 | Question | Milestone | Fallback |
 |---|---|---|
-| Does Bits Code use the custom GitHub app or the official one (Decisions 10 and 11)? | 4 | Read `performed_via_github_app` from `gh api repos/wiggitywhitney/content-manager/issues/<PR number>`, and record it. The author alone may not tell: when the Bits Code setting "Create pull and merge requests as Bits Code" is off, the author is the person who started the session. |
-| Did the manual mapping of the service `content-manager` take effect? | 3 | Choose the repo by hand when starting a session. Milestone 5 needs another answer. |
-| Does Bits Code find this repo's instructions at `.claude/CLAUDE.md`? The docs name only `CLAUDE.md`, `AGENTS.md`, and `.claude/skills/`. | 3 | Add a root `AGENTS.md` that points to it |
+| Which GitHub app opens a Bits Code pull request? Datadog's sign-in uses the official one (Decision 12), so that is the likely answer. | 4 | Read `performed_via_github_app` from `gh api repos/wiggitywhitney/content-manager/issues/<PR number>`, and record it. The author alone may not tell: when the Bits Code setting "Create pull and merge requests as Bits Code" is off, the author is the person who started the session. |
+| How can the service `content-manager` be mapped to this repo? Saving it by hand did not work. | 5 | For Bits Code, choose the repo by hand when starting a session. Milestone 5 needs another answer. |
 | Can an investigation be started by hand on a past alert? | 5 | Wait for the next real failure |
 
 ### Design Notes
@@ -184,6 +183,7 @@ Another session may be implementing PRD #152 (`prds/152-datadog-trigger-and-synt
 **Decision**: Created the private GitHub app [`datadog-bits-content-manager`](https://github.com/settings/apps/datadog-bits-content-manager) through Datadog's custom installation form and installed it on `content-manager` only. Permissions: Contents and Pull requests write; Checks, Commit statuses, and Metadata read. It has no Actions access. Members: Write, which the form added, was removed before the app was installed.
 **Rationale**: It gives Bits Code what the docs require and can't start `daily-sync`.
 **Rejected**: Accepting the official app's new permissions, because GitHub accepts the whole set or none, and the official app is installed on every repo.
+**Correction (2026-12-24)**: Datadog's GitHub sign-in uses the official app, not this one (Decision 12). Don't count on this app's narrower permissions to limit Bits Code.
 **Known gap**: The app is not subscribed to the Issue comment event, because the form drops it when Issues is set to None. The docs list that event only for the optional use of CI results, which also needs auto-push.
 
 ### 11. The official Datadog app keeps its Actions: Write access (2026-12-24)
@@ -191,6 +191,18 @@ Another session may be implementing PRD #152 (`prds/152-datadog-trigger-and-synt
 **Rationale**: It was the only connected app until 2026-12-24, so it almost certainly sends the GitHub Actions data and logs that the daily-sync failure monitor and milestone 5 need. Auto Job Retries is off for the org, with 0 rules. All 516 `daily-sync` runs to date were started under `wiggitywhitney`, and none was re-run.
 **Remaining risk**: Only Datadog's settings stop this app from starting `daily-sync`. Keep Auto Job Retries off.
 **Rejected**: Removing `content-manager` from the app, because the failure monitor could stop seeing failures. Moving the Actions data to a read-only app first would meet the rule fully, but it is more setup and belongs in its own issue if Whitney wants it later.
+
+### 12. Whitney's GitHub account is connected through the official Datadog app (2026-12-24)
+**Decision**: Whitney approved connecting `wiggitywhitney` to Datadog through the "Datadog Official" app. The app's pending permission request stays unaccepted.
+**Rationale**: Bits Code would not run the setup command without it ("Authentication required. Please connect to GitHub to run setup commands"). It adds no permissions or repos beyond what that app already has (Decision 11).
+**Rejected**: Signing in through the custom app from Decision 10. Datadog's sign-in link sends people to the official app even when given the custom app's ID (6380464). Not connecting, because the setup command can't run without it.
+**Remaining risk**: Datadog can act on GitHub as Whitney, on all of Whitney's repos, with Actions: Write. That is enough to start `daily-sync`. Only Datadog's settings prevent it. It is not known whether the Bits Code agent can use this connection directly. To undo it, revoke "Datadog Official" under Authorized GitHub Apps in GitHub's [Applications settings](https://github.com/settings/apps/authorizations).
+
+### 13. Bits Code settings, and no root `AGENTS.md` (2026-12-24)
+**Decision**: Saved an environment for `content-manager`, under Bits Code > Settings > [Repositories](https://app.datadoghq.com/code/settings/repositories) > Environments, with Node 22.13.1, the setup command `npm ci`, caching off (the form turns it on by default), and no variables or secrets. The setup test passed. The org has no global variables or secrets to inherit. After the save, auto-push was still **Never**, internet access was **No Internet Access**, and environments could not override it. Don't add a root `AGENTS.md`.
+**Rationale**: In [a test session](https://app.datadoghq.com/code/d75c065b-cf0a-4176-9f46-74e636a79e28), Bits Code was asked how `DRY_RUN` must be set for `post-social-content.js`. It answered correctly: inside the `vals exec` subprocess, because setting it in front of `vals exec` drops it and the posts go live. It named `.claude/CLAUDE.md` as the source and said the file loads automatically. In the same session `npm test` passed all 911 tests.
+**Known gap**: The agent's shell ran Node 24.13.0, not 22.13.1, although `DD_NODE_VERSION=22.13.1` was set. The tests pass on 24, and the pull request check runs on 22, so nothing was changed.
+**Not explained**: On the laptop, `npm ci` changes most of the 1,875 tracked `node_modules` files, but `git status` in the session was clean. Bits Code's claim that git tracks no `node_modules` files is wrong. Check the file list of its first pull request.
 
 ## Milestones
 
@@ -208,17 +220,18 @@ Another session may be implementing PRD #152 (`prds/152-datadog-trigger-and-synt
   - Result (2026-12-23): two runs on [PR #156](https://github.com/wiggitywhitney/content-manager/pull/156) each reported all 797 unit tests under the service `content-manager`. Runs before the secret existed passed without a key. No `content_manager.social_post.result` or heartbeat metric came from the test runs.
   - Done when: a pull request's results appear in Test Optimization, and the workflow still passes with no API key.
 
-- [ ] **3. Bits Code set up**: Read [Bits Code Setup](https://docs.datadoghq.com/bits_ai/bits_code/setup/) first. Do these one at a time in the Datadog UI, and get Whitney's approval before each change:
+- [x] **3. Bits Code set up**: Read [Bits Code Setup](https://docs.datadoghq.com/bits_ai/bits_code/setup/) first. Do these one at a time in the Datadog UI, and get Whitney's approval before each change:
   1. Done 2026-12-24: confirm that Bits AI products are enabled (Decision 9).
   2. Done 2026-12-24: grant the GitHub permissions through a custom app (Decisions 10 and 11). `content-manager` now appears in the repo list on the [Sessions](https://app.datadoghq.com/code) page.
-  3. Not confirmed: map the service `content-manager` to this repo. On 2026-12-24, saving it on the [setup page](https://app.datadoghq.com/source-code/setup/apm?service=content-manager) returned 201, but the mapping did not show there or in Bits Code's list afterward. The list has only `commit-story`, which was mapped from its traces. A possible cause is that `content-manager` sends no traces. Reload that page and the Service Repository Mapping list in Bits Code's Repositories settings, and record the result. Don't save it repeatedly. If it still doesn't show, continue, because milestone 4 doesn't need it.
-  4. Not started: create an environment for `content-manager` under Bits Code > Settings > [Repositories](https://app.datadoghq.com/code/settings/repositories) > Environments > Add Environment. Use Node 22 and the setup command `npm ci`, with no secrets, no environment variables, and no internet access after setup. Check that it inherits no global variables or secrets. Run the setup command, and save if it passes. If it fails, don't save. Show Whitney the error first.
-  5. Confirm that auto-push is still **Never** at the end.
+  3. Did not work: map the service `content-manager` to this repo. On 2026-12-24, saving it on the [setup page](https://app.datadoghq.com/source-code/setup/apm?service=content-manager) returned 201, but a later check on the same day found no repo selected there and only `commit-story` in Bits Code's list. A possible cause is that `content-manager` sends no traces. Don't save it again the same way. Milestone 4 doesn't need it, and milestone 5 does.
+  4. Done 2026-12-24: create an environment for `content-manager` (Decision 13). It needed a GitHub sign-in first (Decision 12).
+  5. Done 2026-12-24: auto-push is still **Never**.
 
   Then ask Bits Code a question that only `.claude/CLAUDE.md` answers, such as "How must DRY_RUN be set when running post-social-content.js?" If it can't answer, add the root `AGENTS.md`.
+  - Result (2026-12-24): it answered correctly and passed all 911 tests in its environment (Decision 13).
   - Done when: Bits Code answers correctly and can run `npm test` in its environment. Record the settings and the answer in the Decision Log.
 
-- [ ] **4. Bits Code trial on #138**: Step 0: Read the Decision Log entry from milestone 3. It must exist before this milestone begins — milestone 3 gates this milestone. Have Whitney start a Bits Code session with the text of issue #138 as the request, and create the pull request from its suggested fix. Review it against the acceptance criteria in #138, including whether it wrote the required tests. Do not fix its code by hand before recording the result.
+- [ ] **4. Bits Code trial on #138**: Step 0: Read the Decision Log entries from milestone 3 (Decisions 12 and 13). They must exist before this milestone begins — milestone 3 gates this milestone. Have Whitney start a Bits Code session with the text of issue #138 as the request, and create the pull request from its suggested fix. Check that the pull request changes no `node_modules` files (Decision 13). Review it against the acceptance criteria in #138, including whether it wrote the required tests. Do not fix its code by hand before recording the result.
   - Done when: the Decision Log says what Bits got right, what it got wrong, how many rounds it took, and whether Whitney merged it. A rejected fix still completes this milestone, but then ask Whitney whether to continue to milestone 5.
 
 - [ ] **5. Bits Investigation on the failure monitor**: Step 0: Read the Decision Log entry from milestone 4. It must exist before this milestone begins — milestone 4 gates this milestone. All three monitors share the tag `service:content-manager`, so add the tag `bits:investigate` to `datadog/monitors/daily-sync-failure.json` only. Write a failing test first in `tests/datadog-monitors.test.js` that this monitor has the tag and the others don't, then apply the file with `src/apply-datadog-monitor.js`. Confirm that Datadog knows which repo the service `content-manager` belongs to (milestone 3, step 3), or find out how an investigation would reach it. Give Whitney the steps to create a scope that watches alerts with that tag, with this guidance text:
@@ -228,5 +241,5 @@ Another session may be implementing PRD #152 (`prds/152-datadog-trigger-and-synt
   Then start an investigation by hand on a past failure alert, such as one from 2026-12-21, if the UI allows it.
   - Done when: one investigation of a real failure has finished, and the Decision Log says whether its cause was right. The 2026-12-21 failure was a rejected Micro.blog XML-RPC token (#148).
 
-- [ ] **6. Auto-push decision and documentation**: Step 0: Read the Decision Log entries from milestones 4 and 5. They must exist before this milestone begins — milestones 4 and 5 gate this milestone. Recommend to Whitney whether to turn on auto-push, based on those results, and record the decision. Add a section to `.claude/CLAUDE.md` covering the pull request workflow, what starts an investigation, the settings that exist only in the Datadog UI, both GitHub apps and what each may do (Decisions 10 and 11), and the Safety Rules above. Update `docs/research/datadog-dogfooding.md` and `PROGRESS.md`.
+- [ ] **6. Auto-push decision and documentation**: Step 0: Read the Decision Log entries from milestones 4 and 5. They must exist before this milestone begins — milestones 4 and 5 gate this milestone. Recommend to Whitney whether to turn on auto-push, based on those results, and record the decision. Add a section to `.claude/CLAUDE.md` covering the pull request workflow, what starts an investigation, the settings that exist only in the Datadog UI, both GitHub apps, what each may do, and Whitney's GitHub sign-in (Decisions 10 to 12), and the Safety Rules above. Update `docs/research/datadog-dogfooding.md` and `PROGRESS.md`.
   - Done when: a new session could rebuild the setup from `.claude/CLAUDE.md` alone.
