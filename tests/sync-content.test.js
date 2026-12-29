@@ -3,7 +3,7 @@
 'use strict';
 
 const { parseRow, runAboutPageUpdate, needsImage, detectChanges, findOrphanedPosts, queryMicroblogPosts,
-  isTimeOfDayFallbackSlug, selectRowsToRegenerate } = require('../src/sync-content');
+  parseDateToISO, isTimeOfDayFallbackSlug, selectRowsToRegenerate } = require('../src/sync-content');
 
 // Minimal valid row fixture (columns A-I, no highlight columns)
 function makeRow({ name = 'Test Talk', type = 'Podcast', show = 'SDI', date = '1/1/2026',
@@ -219,6 +219,48 @@ describe('detectChanges', () => {
     const { needsRegeneration } = detectChanges(baseRow, makePost(oldContent));
     expect(needsRegeneration).toBe(true);
   });
+
+  describe('row date', () => {
+    const matchingContent = '🌩️ Thunder: [My Talk](https://youtu.be/abc)';
+
+    test.each(['13/17/2025', '2/30/2025'])(
+      'does not ask for a delete or regeneration when the row date %s does not exist',
+      (date) => {
+        const result = detectChanges({ ...baseRow, date }, makePost(matchingContent));
+        expect(result.needsRegeneration).toBe(false);
+        expect(result.needsUpdate).toBe(false);
+        expect(result.changes.published).toBeUndefined();
+      }
+    );
+
+    test('a real date change still sets needsRegeneration', () => {
+      const result = detectChanges({ ...baseRow, date: '4/24/2026' }, makePost(matchingContent));
+      expect(result.needsRegeneration).toBe(true);
+      expect(result.changes.published).toBe('2026-04-24T12:00:00Z');
+    });
+  });
+});
+
+describe('parseDateToISO', () => {
+  test.each(['13/17/2025', '2/30/2025', 'February 30, 2025', '2025-02-30', '2025-13-01', '0/10/2025', '4/0/2025'])(
+    'returns null for %s, which is not a real calendar date',
+    (date) => {
+      expect(parseDateToISO(date)).toBeNull();
+    }
+  );
+
+  test('accepts a real leap day in every format', () => {
+    expect(parseDateToISO('2/29/2024')).toBe('2024-02-29T12:00:00Z');
+    expect(parseDateToISO('February 29, 2024')).toBe('2024-02-29T12:00:00Z');
+    expect(parseDateToISO('2024-02-29')).toBe('2024-02-29T12:00:00Z');
+  });
+
+  test('still accepts ordinary dates in every format', () => {
+    expect(parseDateToISO('4/17/2025')).toBe('2025-04-17T12:00:00Z');
+    expect(parseDateToISO('01/09/2025')).toBe('2025-01-09T12:00:00Z');
+    expect(parseDateToISO('Oct 26, 2025')).toBe('2025-10-26T12:00:00Z');
+    expect(parseDateToISO('2025-04-17')).toBe('2025-04-17T12:00:00Z');
+  });
 });
 
 describe('findOrphanedPosts', () => {
@@ -344,8 +386,9 @@ describe('isTimeOfDayFallbackSlug', () => {
 
   test('does not match when the date cannot be parsed or the URL is empty', () => {
     expect(isTimeOfDayFallbackSlug('https://whitneylee.com/2025/04/17/070000.html', 'not a date')).toBe(false);
-    // Matches the MM/DD/YYYY format but is not a real date
+    // Match the MM/DD/YYYY format but are not real dates
     expect(isTimeOfDayFallbackSlug('https://whitneylee.com/2025/04/17/070000.html', '13/17/2025')).toBe(false);
+    expect(isTimeOfDayFallbackSlug('https://whitneylee.com/2025/04/17/070000.html', '2/30/2025')).toBe(false);
     expect(isTimeOfDayFallbackSlug('', '4/17/2025')).toBe(false);
   });
 });

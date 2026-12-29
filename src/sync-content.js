@@ -580,9 +580,6 @@ function isTimeOfDayFallbackSlug(url, dateString) {
   if (!publishedDate) return false;
 
   const publishedMs = new Date(publishedDate).getTime();
-  // parseDateToISO checks the format only, so "13/17/2025" gives an invalid timestamp
-  if (Number.isNaN(publishedMs)) return false;
-
   const ONE_HOUR_MS = 60 * 60 * 1000;
   return [-1, 0, 1].some(hours =>
     match[4] === blogTimeOfDaySlug(new Date(publishedMs + hours * ONE_HOUR_MS).toISOString())
@@ -1041,10 +1038,31 @@ async function deleteMicroblogPost(postUrl) {
 }
 
 /**
+ * Build a UTC-noon ISO timestamp, or return null when the parts are not a real
+ * calendar date. JavaScript rolls impossible dates over ("2/30/2025" becomes
+ * March 2), so the check compares the parts against the parsed date.
+ * @param {string|number} year
+ * @param {string|number} month - 1-12
+ * @param {string|number} day
+ * @returns {string|null}
+ */
+function buildCalendarDateISO(year, month, day) {
+  const y = Number(year);
+  const m = Number(month);
+  const d = Number(day);
+  const date = new Date(Date.UTC(y, m - 1, d, 12));
+  if (date.getUTCFullYear() !== y || date.getUTCMonth() !== m - 1 || date.getUTCDate() !== d) {
+    return null;
+  }
+  return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}T12:00:00Z`;
+}
+
+/**
  * Parse spreadsheet date to ISO 8601 format (UTC noon)
  * Handles formats like "1/9/2025", "01/09/2025", "January 9, 2025"
  * @param {string} dateString - Date string from spreadsheet Column D
- * @returns {string|null} - ISO 8601 timestamp (UTC noon) or null if invalid
+ * @returns {string|null} - ISO 8601 timestamp (UTC noon), or null when the format is
+ *   unrecognized or the date does not exist (e.g. "13/17/2025", "2/30/2025")
  */
 function parseDateToISO(dateString) {
   if (!dateString || !dateString.trim()) {
@@ -1058,8 +1076,10 @@ function parseDateToISO(dateString) {
   if (slashMatch) {
     const [, month, day, year] = slashMatch;
     // Use UTC noon to avoid timezone shifts (Decision 12)
-    const isoDate = `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}T12:00:00Z`;
-    return isoDate;
+    const isoDate = buildCalendarDateISO(year, month, day);
+    if (isoDate) return isoDate;
+    log(`Invalid date format: "${dateString}"`, 'WARN');
+    return null;
   }
 
   // Try "Month Day, Year" format (e.g., "January 9, 2025" or "Oct 26, 2025")
@@ -1083,8 +1103,10 @@ function parseDateToISO(dateString) {
     const [, monthName, day, year] = textMatch;
     const month = monthNames[monthName.toLowerCase()];
     if (month) {
-      const isoDate = `${year}-${month}-${day.padStart(2, '0')}T12:00:00Z`;
-      return isoDate;
+      const isoDate = buildCalendarDateISO(year, month, day);
+      if (isoDate) return isoDate;
+      log(`Invalid date format: "${dateString}"`, 'WARN');
+      return null;
     }
   }
 
@@ -1092,7 +1114,10 @@ function parseDateToISO(dateString) {
   const isoMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (isoMatch) {
     const [, y, m, d] = isoMatch;
-    return `${y}-${m}-${d}T12:00:00Z`;
+    const isoDate = buildCalendarDateISO(y, m, d);
+    if (isoDate) return isoDate;
+    log(`Invalid date format: "${dateString}"`, 'WARN');
+    return null;
   }
 
   // Invalid format
@@ -1478,7 +1503,7 @@ async function syncContent() {
 
         // Parse the date before deleting, so a bad date never leaves the post deleted
         const publishedDate = parseDateToISO(row.date);
-        if (!publishedDate || Number.isNaN(new Date(publishedDate).getTime())) {
+        if (!publishedDate) {
           regenStats.failed++;
           regenStats.errors.push({
             row: row.rowIndex,
