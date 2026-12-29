@@ -7,7 +7,6 @@ Open work, in the order it should happen. Finished work is in [PROGRESS.md](../P
 ### In progress
 - Start daily-sync from Datadog and prove it with Synthetics ([PRD #152](https://github.com/wiggitywhitney/content-manager/issues/152)) — in progress, in parallel with PRD #153
 - Automatic fix pull requests from Datadog ([PRD #153](https://github.com/wiggitywhitney/content-manager/issues/153)) — in progress, in parallel with PRD #152
-- Stop the sync from rebuilding the same post every run ([#138](https://github.com/wiggitywhitney/content-manager/issues/138)) — PRD #153 uses this as its Bits Code trial, so don't start it separately
 
 ### Up next
 - Turn on Datadog Code Security scanning ([#154](https://github.com/wiggitywhitney/content-manager/issues/154)) — ready to start: the pull request tests that will check its package upgrades are on `main`

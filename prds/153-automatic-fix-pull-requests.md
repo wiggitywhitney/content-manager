@@ -10,22 +10,22 @@
 
 ## Next Session
 
-Updated 2026-12-24.
+Updated 2026-12-29.
 
-**Where work stands:** Milestones 1 and 2 are on `main` ([PR #156](https://github.com/wiggitywhitney/content-manager/pull/156)). Milestone 3 is done (Decisions 12 and 13). Milestone 4 has not started. The milestone 3 changes are only in this PRD and `PROGRESS.md`. They are pushed to this branch, with no pull request yet. They don't need to be on `main` before milestone 4. Issue #153 stays open.
+**Where work stands:** Milestones 1 to 4 are done. Milestones 1 and 2 are on `main` ([PR #156](https://github.com/wiggitywhitney/content-manager/pull/156)). In milestone 4, Bits Code fixed #138 in [PR #160](https://github.com/wiggitywhitney/content-manager/pull/160), and Whitney approved the merge (Decision 15). Milestone 5 has not started. The milestone 3 and 4 changes on this branch are only documents: this PRD, `PROGRESS.md`, and `docs/ROADMAP.md`. This branch has no pull request yet, and milestone 5 doesn't need one first. Issue #153 stays open.
 
 **Check first**, before any new work:
 1. Move the session into the existing worktree, `.claude/worktrees/prd-153`. Confirm with `pwd` and `git branch --show-current`.
-2. Run `git fetch origin && git merge --no-edit origin/main`, then `npm test` and `bats tests/*.bats`. The last full run (2026-12-24) passed 911 Jest tests and 40 bats tests with none skipped.
-3. Run `gh issue view 138 --repo wiggitywhitney/content-manager --json state`. Milestone 4 needs #138 to be open.
-4. Read Decisions 9 to 13 and "Gotchas in the Datadog and GitHub UI" below.
+2. Run `git fetch origin && git merge --no-edit origin/main`, then `npm test` and `bats tests/*.bats`. The last full run (2026-12-29) passed 943 Jest tests and 40 bats tests with none skipped.
+3. Read Decisions 9 to 15 and "Gotchas in the Datadog and GitHub UI" below.
 
-**Resume at:** Milestone 4, the Bits Code trial on #138. Whitney said on 2026-12-24 not to start it until they say so. Ask first. Then Whitney opens [Bits Code](https://app.datadoghq.com/code) in the "Datadog" org, chooses the repo `wiggitywhitney/content-manager`, and pastes in the text of #138.
+**Resume at:** Milestone 5, Bits Investigation on the failure monitor. Whitney said on 2026-12-29 not to start it until they say so. Ask first.
 
 **Open:**
+- After the first scheduled `daily-sync` run that follows the merge of PR #160 (2026-12-29 14:36 UTC), read its log and check that it no longer says "Regenerating post for row 33". Don't start a run to check this.
 - Milestone 5: the service `content-manager` is still not mapped to this repo (milestone 3, step 3).
 - The Bits Code repository settings still show the `wiggitywhitney` GitHub account as `INCOMPLETE`. The likely cause is the official app's unaccepted permission request (Decision 11); leave that request unaccepted. It did not block the environment or a session.
-- The Chrome window described under the gotchas below is still open because the PRD #152 session is using it, and Whitney will enter a private key there. Before closing it, ask that session whether it is finished (on 2026-12-24 `ListAgents` showed it as "PRD #152 Datadog daily-sync trigger"), then ask Whitney. If that session is gone, ask Whitney only.
+- The Chrome window described under the gotchas below is still open. The PRD #152 session said on 2026-12-29 that it is finished with it. Whitney said not to close it or delete `/tmp/prd153-browser` until they say so. Milestone 5 can use it.
 - Whitney: commit the global rule changes in the `claude-config-live` repo: the "Code Review Triage" section in `global/CLAUDE.md`, `rules/datadog-test-optimization-gotchas.md`, and its row in `rules/README.md`. As of 2026-12-24 they are active on this laptop but uncommitted, because that repo has other uncommitted work.
 
 **Gotchas in the Datadog and GitHub UI:**
@@ -88,7 +88,6 @@ Failure monitor alerts → Autonomous Ops scope → Bits Investigation → Bits 
 
 | Question | Milestone | Fallback |
 |---|---|---|
-| Which GitHub app opens a Bits Code pull request? Datadog's sign-in uses the official one (Decision 12), so that is the likely answer. | 4 | Read `performed_via_github_app` from `gh api repos/wiggitywhitney/content-manager/issues/<PR number>`, and record it. The author alone may not tell: when the Bits Code setting "Create pull and merge requests as Bits Code" is off, the author is the person who started the session. |
 | How can the service `content-manager` be mapped to this repo? Saving it by hand did not work. | 5 | For Bits Code, choose the repo by hand when starting a session. Milestone 5 needs another answer. |
 | Can an investigation be started by hand on a past alert? | 5 | Wait for the next real failure |
 
@@ -206,6 +205,29 @@ Another session may be implementing PRD #152 (`prds/152-datadog-trigger-and-synt
 **Known gap**: The agent's shell ran Node 24.13.0, not 22.13.1, although `DD_NODE_VERSION=22.13.1` was set. The tests pass on 24, and the pull request check runs on 22, so nothing was changed.
 **Not explained**: On the laptop, `npm ci` changes most of the 1,875 tracked `node_modules` files, but `git status` in the session was clean. Bits Code's claim that git tracks no `node_modules` files is wrong. Check the file list of its first pull request.
 
+### 14. Send review findings to Bits Code with an `@Datadog` comment (2026-12-29)
+**Decision**: Whitney approved this process for CodeRabbit findings on a pull request that Bits Code opened. Triage every finding with the normal rubric. Send each one marked Fix to Bits Code in an `@Datadog` comment on the pull request that gives the finding, its root cause, and the tests wanted. Don't fix it by hand. If its status comment on the pull request and its Datadog session both show no activity after 15 minutes, paste the same text into the session. This needs no approval for each round. Merging still does.
+**Rationale**: The [Bits Code docs](https://docs.datadoghq.com/bits_ai/bits_code/) say to "mention @Datadog in a comment to ask Bits Code for updates", so the text doesn't have to be copied into Datadog. Triage stays because CodeRabbit's suggested fixes on [PR #160](https://github.com/wiggitywhitney/content-manager/pull/160) added checks in separate places and missed the shared cause, a date parser that accepted dates that don't exist.
+**Rejected**: Letting Bits Code act on CodeRabbit's comments with nobody checking them, for the reason above. Putting the rule in the global `git-workflow.md`, because Bits Code is set up for this repo only. Putting it in Claude's memory, because Bits Code can't read that, and it does read `.claude/CLAUDE.md`.
+**Limit**: While auto-push is **Never**, someone must still review the fix in Datadog and click **Update PR**.
+**Tested the same day**: The comment does not work while auto-push is **Never**. On PR #160 the app replied after 4 seconds, "I can only handle PR comments if auto-push is enabled", and did nothing else. Until auto-push is on, skip the comment and paste the request into the Datadog session. The auto-push decision in milestone 6 therefore also decides whether comments work.
+
+### 15. Milestone 4 result: Bits Code fixed #138, with review (2026-12-29)
+**Decision**: The trial passed. Whitney approved merging [PR #160](https://github.com/wiggitywhitney/content-manager/pull/160), which closed #138. No code was fixed by hand. The pull request changed four files and none in `node_modules`.
+**What it got right**: The first version met all three acceptance criteria in #138 and included the required tests. It also found on its own that daylight saving time turns the slug `070000` into `080000`, which an exact match would have missed. Each later request took it a few minutes or less.
+**What it got wrong**:
+- The first version crashed on a date that doesn't exist, such as 13/17/2025. CodeRabbit found this.
+- The next fix covered only the crash. The shared cause, a date parser that accepted such dates, was fixed only after the request named it.
+- A row with such a date and an edited title still lost its post until round 4.
+- The branch that prevents this had no direct test until round 5 asked for one.
+- It said in four rounds that it had updated the pull request description, but GitHub kept the first version. The description was corrected through the GitHub API before the merge.
+
+**Rounds**: Five. Round 1 was the fix for #138, rounds 2 to 4 fixed the date problems, and round 5 added only tests.
+**`@Datadog` comment**: Refused, because auto-push is **Never** (Decision 14). Every round was sent through the Datadog session, and each one needed a click on **Create PR** or **Update PR**.
+**Who opens the pull request**: The official Datadog app (`datadog-official` in `performed_via_github_app`). The pull request author is `wiggitywhitney`, and the commit author is `datadog-bits`.
+**Known tradeoff**: A new post that gets a time slug within an hour of its publish time is never rebuilt, so it keeps that URL. The skip is logged only at DEBUG.
+**Impact**: Milestone 5 can start when Whitney says so. For milestone 6, this one trial shows that Bits Code's fixes need review and a request that names the root cause. It also shows that the description must be checked by hand before a merge.
+
 ## Milestones
 
 - [x] **1. Tests run on every pull request**: Add `.github/workflows/pr-tests.yml`, triggered by `pull_request`, with `permissions: contents: read`. It runs `npm ci`, `npm test`, and `bats tests/*.bats` on Node 22, with no secrets. First run both suites locally with no credentials (without `vals exec`) and list every test that needs a secret or a locally installed tool such as `vals`. For each one, install the tool in CI or explain in the PRD why it can't run there. Do not skip a test silently. Leave the integration and e2e suites out, because they need Google credentials (see Safety Rules).
@@ -233,8 +255,10 @@ Another session may be implementing PRD #152 (`prds/152-datadog-trigger-and-synt
   - Result (2026-12-24): it answered correctly and passed all 911 tests in its environment (Decision 13).
   - Done when: Bits Code answers correctly and can run `npm test` in its environment. Record the settings and the answer in the Decision Log.
 
-- [ ] **4. Bits Code trial on #138**: Step 0: Read the Decision Log entries from milestone 3 (Decisions 12 and 13). They must exist before this milestone begins — milestone 3 gates this milestone. Have Whitney start a Bits Code session with the text of issue #138 as the request, and create the pull request from its suggested fix. Check that the pull request changes no `node_modules` files (Decision 13). Review it against the acceptance criteria in #138, including whether it wrote the required tests. Do not fix its code by hand before recording the result.
-  - Done when: the Decision Log says what Bits got right, what it got wrong, how many rounds it took, and whether Whitney merged it. A rejected fix still completes this milestone, but then ask Whitney whether to continue to milestone 5.
+- [x] **4. Bits Code trial on #138**: Step 0: Read the Decision Log entries from milestone 3 (Decisions 12 and 13). They must exist before this milestone begins — milestone 3 gates this milestone. Have Whitney start a Bits Code session with the text of issue #138 as the request, and create the pull request from its suggested fix. Check that the pull request changes no `node_modules` files (Decision 13). Review it against the acceptance criteria in #138, including whether it wrote the required tests. Do not fix its code by hand before recording the result.
+  - Send at least one request to Bits Code with an `@Datadog` comment on the pull request (Decision 14). If CodeRabbit has no finding left to fix, ask it to correct something small, such as an out-of-date test count in the pull request description. Record whether it responded, how long it took, and whether **Update PR** still had to be clicked.
+  - Result (2026-12-29): merged as [PR #160](https://github.com/wiggitywhitney/content-manager/pull/160) after five rounds in [this Bits Code session](https://app.datadoghq.com/code/ae0b3d18-ad30-45d5-8de4-915383fd76b9). The `@Datadog` comment was refused. Decision 15 has the details.
+  - Done when: the Decision Log says what Bits got right, what it got wrong, how many rounds it took, whether the `@Datadog` comment worked, and whether Whitney merged it. A rejected fix still completes this milestone, but then ask Whitney whether to continue to milestone 5.
 
 - [ ] **5. Bits Investigation on the failure monitor**: Step 0: Read the Decision Log entry from milestone 4. It must exist before this milestone begins — milestone 4 gates this milestone. All three monitors share the tag `service:content-manager`, so add the tag `bits:investigate` to `datadog/monitors/daily-sync-failure.json` only. Write a failing test first in `tests/datadog-monitors.test.js` that this monitor has the tag and the others don't, then apply the file with `src/apply-datadog-monitor.js`. Confirm that Datadog knows which repo the service `content-manager` belongs to (milestone 3, step 3), or find out how an investigation would reach it. Give Whitney the steps to create a scope that watches alerts with that tag, with this guidance text:
 
@@ -243,5 +267,5 @@ Another session may be implementing PRD #152 (`prds/152-datadog-trigger-and-synt
   Then start an investigation by hand on a past failure alert, such as one from 2026-12-21, if the UI allows it.
   - Done when: one investigation of a real failure has finished, and the Decision Log says whether its cause was right. The 2026-12-21 failure was a rejected Micro.blog XML-RPC token (#148).
 
-- [ ] **6. Auto-push decision and documentation**: Step 0: Read the Decision Log entries from milestones 4 and 5. They must exist before this milestone begins — milestones 4 and 5 gate this milestone. Recommend to Whitney whether to turn on auto-push, based on those results, and record the decision. Add a section to `.claude/CLAUDE.md` covering the pull request workflow, what starts an investigation, the settings that exist only in the Datadog UI, both GitHub apps, what each may do, and Whitney's GitHub sign-in (Decisions 10 to 12), and the Safety Rules above. Update `docs/research/datadog-dogfooding.md` and `PROGRESS.md`.
+- [ ] **6. Auto-push decision and documentation**: Step 0: Read the Decision Log entries from milestones 4 and 5. They must exist before this milestone begins — milestones 4 and 5 gate this milestone. Recommend to Whitney whether to turn on auto-push, based on those results, and record the decision. Add a section to `.claude/CLAUDE.md` covering the pull request workflow, what starts an investigation, the settings that exist only in the Datadog UI, both GitHub apps, what each may do, and Whitney's GitHub sign-in (Decisions 10 to 12), and the Safety Rules above. Include the review process from Decision 14, and document pasting requests into the Datadog session, because the `@Datadog` comment was refused while auto-push is **Never** (Decision 15). If Whitney turns auto-push on, test the comment again before documenting it. Say that the pull request description must be checked by hand before a merge. Update `docs/research/datadog-dogfooding.md` and `PROGRESS.md`.
   - Done when: a new session could rebuild the setup from `.claude/CLAUDE.md` alone.
