@@ -532,6 +532,82 @@ function isNonTitleUrl(url) {
 }
 
 /**
+ * Micro.blog's own fallback slug is the post's publish time of day as HHMMSS in
+ * the blog's time zone. When it hands one back, recreating the post gets a time
+ * slug again, so regenerating it only deletes and rebuilds the post on every
+ * sync run (issue #138). The hour also depends on when the rebuild happens:
+ * row 33 (dated 2025-04-17, published 12:00 UTC = 07:00 CDT) came back as
+ * 070000 during daylight saving time and as 080000 after it ended. So the
+ * fallback is matched within one hour of the publish time.
+ */
+const BLOG_TIME_ZONE = 'America/Chicago';
+
+/**
+ * Format an ISO timestamp as HHMMSS in the blog's time zone
+ * @param {string} isoTimestamp - e.g. "2025-04-17T12:00:00Z"
+ * @returns {string|null} - e.g. "070000", or null for an invalid timestamp
+ */
+function blogTimeOfDaySlug(isoTimestamp) {
+  const date = new Date(isoTimestamp);
+  if (Number.isNaN(date.getTime())) return null;
+
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: BLOG_TIME_ZONE,
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(date);
+  const get = (type) => parts.find(p => p.type === type).value;
+  return `${get('hour')}${get('minute')}${get('second')}`;
+}
+
+/**
+ * Check whether a URL's slug is Micro.blog's time-of-day fallback for this row,
+ * which a rebuild cannot fix
+ * @param {string} url - Full Micro.blog post URL
+ * @param {string} dateString - Spreadsheet date for the row (Column D)
+ * @returns {boolean} - True when the slug is the publish time as HHMMSS in
+ *   America/Chicago, give or take one hour
+ */
+function isTimeOfDayFallbackSlug(url, dateString) {
+  if (!url) return false;
+
+  const match = url.match(/\/(\d{4})\/(\d{2})\/(\d{2})\/(\d{6})\.html$/);
+  if (!match) return false;
+
+  const publishedDate = parseDateToISO(dateString);
+  if (!publishedDate) return false;
+
+  const publishedMs = new Date(publishedDate).getTime();
+  const ONE_HOUR_MS = 60 * 60 * 1000;
+  return [-1, 0, 1].some(hours =>
+    match[4] === blogTimeOfDaySlug(new Date(publishedMs + hours * ONE_HOUR_MS).toISOString())
+  );
+}
+
+/**
+ * Pick the rows whose posts should be deleted and recreated to get a title slug.
+ * Skips rows whose slug is Micro.blog's time-of-day fallback, because a rebuild
+ * returns the same slug.
+ * @param {Array<Object>} rows - Parsed spreadsheet rows
+ * @returns {{ toRegenerate: Array<Object>, unfixable: Array<Object> }}
+ */
+function selectRowsToRegenerate(rows) {
+  const toRegenerate = [];
+  const unfixable = [];
+  for (const row of rows) {
+    if (!row.microblogUrl || !isNonTitleUrl(row.microblogUrl)) continue;
+    if (isTimeOfDayFallbackSlug(row.microblogUrl, row.date)) {
+      unfixable.push(row);
+    } else {
+      toRegenerate.push(row);
+    }
+  }
+  return { toRegenerate, unfixable };
+}
+
+/**
  * Format post content with keynote prefix and show name
  * Format: `[Keynote] Show Name: [Title](url)` or `Show Name: [Title](url)`
  * @param {Object} content - Parsed content object
@@ -757,7 +833,11 @@ function extractDateOnly(dateString) {
  * Fields that affect URL slug (require delete+recreate): date, title, show, keynote
  * @param {Object} row - Spreadsheet row data
  * @param {Object} existingPost - Existing post data from Micro.blog
- * @returns {Object} - {needsUpdate: boolean, needsRegeneration: boolean, changes: {content?, category?, published?}, regenerationReason?: string}
+ * @returns {Object} - {needsUpdate: boolean, needsRegeneration: boolean, regenerationBlocked: boolean,
+ *   changes: {content?, category?, published?}, regenerationReason?: string}
+ *   regenerationBlocked is true when a slug-affecting field changed but the row's date is
+ *   invalid: a rebuild needs a valid date, so the post must not be deleted. needsRegeneration
+ *   is false in that case.
  */
 function detectChanges(row, existingPost) {
   const changes = {};
@@ -826,9 +906,18 @@ function detectChanges(row, existingPost) {
     }
   }
 
+  // A rebuild deletes the post and recreates it on the next sync, which needs a valid
+  // date. With an invalid date the post would stay deleted, so block the rebuild.
+  let regenerationBlocked = false;
+  if (needsRegeneration && !expectedPublished) {
+    needsRegeneration = false;
+    regenerationBlocked = true;
+  }
+
   return {
     needsUpdate: Object.keys(changes).length > 0,
     needsRegeneration,
+    regenerationBlocked,
     regenerationReason,
     changes
   };
@@ -962,10 +1051,31 @@ async function deleteMicroblogPost(postUrl) {
 }
 
 /**
+ * Build a UTC-noon ISO timestamp, or return null when the parts are not a real
+ * calendar date. JavaScript rolls impossible dates over ("2/30/2025" becomes
+ * March 2), so the check compares the parts against the parsed date.
+ * @param {string|number} year
+ * @param {string|number} month - 1-12
+ * @param {string|number} day
+ * @returns {string|null}
+ */
+function buildCalendarDateISO(year, month, day) {
+  const y = Number(year);
+  const m = Number(month);
+  const d = Number(day);
+  const date = new Date(Date.UTC(y, m - 1, d, 12));
+  if (date.getUTCFullYear() !== y || date.getUTCMonth() !== m - 1 || date.getUTCDate() !== d) {
+    return null;
+  }
+  return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}T12:00:00Z`;
+}
+
+/**
  * Parse spreadsheet date to ISO 8601 format (UTC noon)
  * Handles formats like "1/9/2025", "01/09/2025", "January 9, 2025"
  * @param {string} dateString - Date string from spreadsheet Column D
- * @returns {string|null} - ISO 8601 timestamp (UTC noon) or null if invalid
+ * @returns {string|null} - ISO 8601 timestamp (UTC noon), or null when the format is
+ *   unrecognized or the date does not exist (e.g. "13/17/2025", "2/30/2025")
  */
 function parseDateToISO(dateString) {
   if (!dateString || !dateString.trim()) {
@@ -979,8 +1089,10 @@ function parseDateToISO(dateString) {
   if (slashMatch) {
     const [, month, day, year] = slashMatch;
     // Use UTC noon to avoid timezone shifts (Decision 12)
-    const isoDate = `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}T12:00:00Z`;
-    return isoDate;
+    const isoDate = buildCalendarDateISO(year, month, day);
+    if (isoDate) return isoDate;
+    log(`Invalid date format: "${dateString}"`, 'WARN');
+    return null;
   }
 
   // Try "Month Day, Year" format (e.g., "January 9, 2025" or "Oct 26, 2025")
@@ -1004,8 +1116,10 @@ function parseDateToISO(dateString) {
     const [, monthName, day, year] = textMatch;
     const month = monthNames[monthName.toLowerCase()];
     if (month) {
-      const isoDate = `${year}-${month}-${day.padStart(2, '0')}T12:00:00Z`;
-      return isoDate;
+      const isoDate = buildCalendarDateISO(year, month, day);
+      if (isoDate) return isoDate;
+      log(`Invalid date format: "${dateString}"`, 'WARN');
+      return null;
     }
   }
 
@@ -1013,7 +1127,10 @@ function parseDateToISO(dateString) {
   const isoMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (isoMatch) {
     const [, y, m, d] = isoMatch;
-    return `${y}-${m}-${d}T12:00:00Z`;
+    const isoDate = buildCalendarDateISO(y, m, d);
+    if (isoDate) return isoDate;
+    log(`Invalid date format: "${dateString}"`, 'WARN');
+    return null;
   }
 
   // Invalid format
@@ -1363,10 +1480,15 @@ async function syncContent() {
     // URL Regeneration for Non-Title Slugs
     // ========================================================================
 
-    // Check existing posts for non-title URLs (timestamps/hashes) and regenerate
-    const rowsToRegenerate = validRows.filter(row =>
-      row.microblogUrl && isNonTitleUrl(row.microblogUrl)
-    );
+    // Check existing posts for non-title URLs (timestamps/hashes) and regenerate.
+    // Rows with Micro.blog's time-of-day fallback slug are skipped: a rebuild
+    // returns the same slug, so it would only delete and recreate the post.
+    const { toRegenerate: rowsToRegenerate, unfixable: unfixableSlugRows } =
+      selectRowsToRegenerate(validRows);
+
+    for (const row of unfixableSlugRows) {
+      log(`Skipping URL regeneration for row ${row.rowIndex}: ${row.name} — slug is Micro.blog's time-of-day fallback, which a rebuild repeats (${row.microblogUrl})`, 'DEBUG');
+    }
 
     if (rowsToRegenerate.length > 0) {
       log(`\nFound ${rowsToRegenerate.length} posts with non-title URLs (will regenerate)`, 'INFO');
@@ -1392,14 +1514,7 @@ async function syncContent() {
         log(`Regenerating post for row ${row.rowIndex}: ${row.name}`, 'INFO');
         log(`  Old URL: ${oldUrl} (slug: ${oldSlug})`, 'DEBUG');
 
-        // Delete the old post
-        await withRetry(
-          () => deleteMicroblogPost(oldUrl),
-          `Delete post for regeneration (row ${row.rowIndex})`
-        );
-        log(`  ✓ Old post deleted`, 'DEBUG');
-
-        // Parse date and format content
+        // Parse the date before deleting, so a bad date never leaves the post deleted
         const publishedDate = parseDateToISO(row.date);
         if (!publishedDate) {
           regenStats.failed++;
@@ -1411,6 +1526,13 @@ async function syncContent() {
           log(`  ❌ Failed to parse date "${row.date}"`, 'ERROR');
           continue;
         }
+
+        // Delete the old post
+        await withRetry(
+          () => deleteMicroblogPost(oldUrl),
+          `Delete post for regeneration (row ${row.rowIndex})`
+        );
+        log(`  ✓ Old post deleted`, 'DEBUG');
 
         const postContent = formatPostContent(row);
 
@@ -1542,6 +1664,18 @@ async function syncContent() {
       // Detect changes (content, category)
       // Note: Backdating logic removed - dual-post strategy creates both posts correctly on day 1
       const changeDetection = detectChanges(row, existingPost);
+
+      if (changeDetection.regenerationBlocked) {
+        // The title, show, or keynote changed, but the date is invalid, so the post
+        // can't be rebuilt. Keep the post and its URL until the date is fixed.
+        updateStats.needsUpdate++;
+        updateStats.attempted++;
+        updateStats.failed++;
+        const error = `Invalid date "${row.date}": ${changeDetection.regenerationReason}, but the post can't be rebuilt until the date is fixed`;
+        updateStats.errors.push({ row: row.rowIndex, title: row.name, error });
+        log(`❌ Skipped update for row ${row.rowIndex} (${row.name}): ${error}. Keeping the post and its URL.`, 'ERROR');
+        continue;
+      }
 
       if (changeDetection.needsUpdate) {
         updateStats.needsUpdate++;
@@ -1918,6 +2052,8 @@ module.exports = {
   detectChanges,
   parseDateToISO,
   normalizeTimestamp,
+  isTimeOfDayFallbackSlug,
+  selectRowsToRegenerate,
   formatPostContent,
   needsImage,
   uploadImageToMediaEndpoint,
