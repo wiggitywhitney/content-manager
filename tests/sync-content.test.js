@@ -344,6 +344,8 @@ describe('isTimeOfDayFallbackSlug', () => {
 
   test('does not match when the date cannot be parsed or the URL is empty', () => {
     expect(isTimeOfDayFallbackSlug('https://whitneylee.com/2025/04/17/070000.html', 'not a date')).toBe(false);
+    // Matches the MM/DD/YYYY format but is not a real date
+    expect(isTimeOfDayFallbackSlug('https://whitneylee.com/2025/04/17/070000.html', '13/17/2025')).toBe(false);
     expect(isTimeOfDayFallbackSlug('', '4/17/2025')).toBe(false);
   });
 });
@@ -379,6 +381,12 @@ describe('selectRowsToRegenerate', () => {
   test('still regenerates a time slug that does not match the publish time', () => {
     const otherTime = makeParsedRow(41, 'https://whitneylee.com/2025/04/17/130000.html');
     expect(selectRowsToRegenerate([otherTime]).toRegenerate).toEqual([otherTime]);
+  });
+
+  test('does not throw on a row with an invalid date, and still sends it to regeneration', () => {
+    const badDate = makeParsedRow(42, 'https://whitneylee.com/2025/04/17/070000.html', '13/17/2025');
+    expect(() => selectRowsToRegenerate([badDate])).not.toThrow();
+    expect(selectRowsToRegenerate([badDate]).toRegenerate).toEqual([badDate]);
   });
 
   test('ignores rows with title slugs or no URL', () => {

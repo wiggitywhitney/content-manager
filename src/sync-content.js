@@ -580,6 +580,9 @@ function isTimeOfDayFallbackSlug(url, dateString) {
   if (!publishedDate) return false;
 
   const publishedMs = new Date(publishedDate).getTime();
+  // parseDateToISO checks the format only, so "13/17/2025" gives an invalid timestamp
+  if (Number.isNaN(publishedMs)) return false;
+
   const ONE_HOUR_MS = 60 * 60 * 1000;
   return [-1, 0, 1].some(hours =>
     match[4] === blogTimeOfDaySlug(new Date(publishedMs + hours * ONE_HOUR_MS).toISOString())
@@ -1475,7 +1478,7 @@ async function syncContent() {
 
         // Parse the date before deleting, so a bad date never leaves the post deleted
         const publishedDate = parseDateToISO(row.date);
-        if (!publishedDate) {
+        if (!publishedDate || Number.isNaN(new Date(publishedDate).getTime())) {
           regenStats.failed++;
           regenStats.errors.push({
             row: row.rowIndex,
