@@ -17,9 +17,9 @@ Updated 2026-12-29.
 **Check first**, before any new work:
 1. Move the session into the existing worktree, `.claude/worktrees/prd-153`. Confirm with `pwd` and `git branch --show-current`.
 2. Run `git fetch origin && git merge --no-edit origin/main`, then `npm test` and `bats tests/*.bats`. The last full run (2026-12-29) passed 943 Jest tests and 40 bats tests with none skipped.
-3. Read Decisions 9 to 15 and "Gotchas in the Datadog and GitHub UI" below.
+3. Read Decisions 9 to 17 and "Gotchas in the Datadog and GitHub UI" below.
 
-**Resume at:** Milestone 5, Bits Investigation on the failure monitor. Whitney said on 2026-12-29 not to start it until they say so. Ask first.
+**Resume at:** Milestone 4b. The research is done, and Whitney has not yet decided on its recommendation (Decision 17). Then milestone 5, Bits Investigation on the failure monitor. Whitney said on 2026-12-29 not to start milestone 5 until they say so. Ask first.
 
 **Open:**
 - After the first scheduled `daily-sync` run that follows the merge of PR #160 (2026-12-29 14:36 UTC), read its log and check that it no longer says "Regenerating post for row 33". Don't start a run to check this.
@@ -88,6 +88,7 @@ Failure monitor alerts → Autonomous Ops scope → Bits Investigation → Bits 
 
 | Question | Milestone | Fallback |
 |---|---|---|
+| Does Bits Code answer an `@Datadog` comment written by a bot, and which GitHub users does it obey? The docs don't say. | 4b | Whitney posts the comment, or asks the Bits Code product manager |
 | How can the service `content-manager` be mapped to this repo? Saving it by hand did not work. | 5 | For Bits Code, choose the repo by hand when starting a session. Milestone 5 needs another answer. |
 | Can an investigation be started by hand on a past alert? | 5 | Wait for the next real failure |
 
@@ -228,6 +229,21 @@ Another session may be implementing PRD #152 (`prds/152-datadog-trigger-and-synt
 **Known tradeoff**: A new post that gets a time slug within an hour of its publish time is never rebuilt, so it keeps that URL. The skip is logged only at DEBUG.
 **Impact**: Milestone 5 can start when Whitney says so. For milestone 6, this one trial shows that Bits Code's fixes need review and a request that names the root cause. It also shows that the description must be checked by hand before a merge.
 
+### 16. Research an automatic review loop and auto-push before milestone 5 (2026-12-29)
+**Decision**: Whitney approved researching two questions now, in milestone 4b: whether CodeRabbit and Bits Code can work together with no session passing findings between them, and whether to turn on auto-push.
+**Rationale**: In milestone 4, a Claude session triaged every finding and pasted every request. The recorded reason for keeping auto-push off was that Whitney had not yet reviewed real suggestions (see Risks). Whitney has now reviewed PR #160, so that reason no longer decides it.
+**When the loop stops**: The existing CodeRabbit triage rubric (Fix, Defer, Skip) decides. The loop ends when the review of the newest commit leaves no finding marked Fix. Whitney chose this instead of a limit on rounds.
+**Constraint**: The rubric is in Whitney's global `git-workflow.md`, which Bits Code can't read. For Bits Code to apply it, the rubric must also be in `.claude/CLAUDE.md`, which it does read.
+**Unchanged**: Whitney merges every pull request. Changing the auto-push setting still needs Whitney's approval.
+**Impact**: Adds milestone 4b. Milestone 6 uses its result.
+
+### 17. Recommendation on the review loop and auto-push, waiting for Whitney (2026-12-29)
+**Recommendation**: Turn auto-push on with the **Code-only work** option, but only after two GitHub changes: move the posting secrets into a GitHub environment that only `main` can use, and require a pull request for `main`. Whitney has not approved any of this. Don't change a setting until Whitney does.
+**Rationale**: Auto-push is what lets Bits Code act on pull request comments. It also removes the human look at the code before it is pushed. Today a workflow file changed on a branch can run with the posting tokens before any merge. The full findings are in the [research](../docs/research/bits-code-coderabbit-loop.md).
+**On the loop**: Neither product documents a direct connection. A small GitHub workflow could post an `@Datadog` comment after each CodeRabbit review. That works only if Bits Code answers a comment written by a bot, which is not documented.
+**Rejected**: The **Always** option, because fixes based on telemetry, such as those from milestone 5, should still wait for a person. CodeRabbit's own Autofix, because it leaves Bits Code out, costs credits, and has no documented way to skip a finding.
+**Scope of the setting**: Auto-push applies to the whole Datadog org, which can reach every repo connected through Whitney's GitHub account. Bits Code settings can block repos one by one.
+
 ## Milestones
 
 - [x] **1. Tests run on every pull request**: Add `.github/workflows/pr-tests.yml`, triggered by `pull_request`, with `permissions: contents: read`. It runs `npm ci`, `npm test`, and `bats tests/*.bats` on Node 22, with no secrets. First run both suites locally with no credentials (without `vals exec`) and list every test that needs a secret or a locally installed tool such as `vals`. For each one, install the tool in CI or explain in the PRD why it can't run there. Do not skip a test silently. Leave the integration and e2e suites out, because they need Google credentials (see Safety Rules).
@@ -260,6 +276,21 @@ Another session may be implementing PRD #152 (`prds/152-datadog-trigger-and-synt
   - Result (2026-12-29): merged as [PR #160](https://github.com/wiggitywhitney/content-manager/pull/160) after five rounds in [this Bits Code session](https://app.datadoghq.com/code/ae0b3d18-ad30-45d5-8de4-915383fd76b9). The `@Datadog` comment was refused. Decision 15 has the details.
   - Done when: the Decision Log says what Bits got right, what it got wrong, how many rounds it took, whether the `@Datadog` comment worked, and whether Whitney merged it. A rejected fix still completes this milestone, but then ask Whitney whether to continue to milestone 5.
 
+- [ ] **4b. Research the automatic review loop and auto-push** (Decision 16): Step 0: Read Decisions 14 to 17 and the [research](../docs/research/bits-code-coderabbit-loop.md). Use the `/research` skill for this. Don't answer from memory or from a quick search. Read the current CodeRabbit and Bits Code docs, and answer each question with a quoted source, or say that the docs don't cover it:
+  1. With auto-push on, does Bits Code act on pull request reviews and comments by itself, or only when someone mentions `@Datadog`? Does it answer a comment written by another bot?
+  2. Can CodeRabbit hand its findings to another coding agent, or be set to mention `@Datadog` in its comments?
+  3. Can Bits Code follow the triage rubric (Fix, Defer, Skip) if the rubric is in `.claude/CLAUDE.md`?
+  4. What does each auto-push setting allow, and can it be limited to one repo? What changes for `daily-sync`, the Safety Rules, and the other repos connected to the org?
+
+  Save the findings in `docs/research/` and add them to `docs/research/index.md`. Change no Datadog, GitHub, or CodeRabbit setting during the research.
+  - Research done 2026-12-29 with the `/research` skill (Decision 17). Do these next, in order, and only after Whitney approves each change to a GitHub or Datadog setting:
+    1. Create a GitHub environment that only `main` can use. Move every secret that `daily-sync.yml` uses into it, and add `environment:` to each job in that file that reads one. Get the values from Google Secret Manager, because GitHub doesn't show them. If a value isn't there, ask Whitney for it. PRD #152 also edits `daily-sync.yml`, so change only these lines. The edit takes effect only once its pull request is merged. Keep the pull request tests' `DD_API_KEY` as a repository secret.
+    2. Compare `gh secret list --env <name>` with the `secrets.` names in `daily-sync.yml`. Every one must be in the environment. A passing run alone doesn't prove this, because a job uses the repository copy when the environment has none. Then, after the first scheduled run that follows the merge passes, ask Whitney before deleting the repository-level copies, and check the next scheduled run too. Don't start a run to test this.
+    3. Add a ruleset that requires a pull request for `main`.
+    4. Set auto-push to **Code-only work**. Ask Whitney first which other repos to block.
+    5. Add the triage rubric to `.claude/CLAUDE.md`, including the instruction to find the root cause before fixing. On a small pull request from Bits Code, test an `@Datadog` comment from Whitney, then the same comment from a workflow.
+  - Done when: the Decision Log has Whitney's decision on auto-push and the result of both comment tests. If Bits Code doesn't answer the workflow's comment, also draft a feature request for the Bits Code product manager. Whitney sends it.
+
 - [ ] **5. Bits Investigation on the failure monitor**: Step 0: Read the Decision Log entry from milestone 4. It must exist before this milestone begins — milestone 4 gates this milestone. All three monitors share the tag `service:content-manager`, so add the tag `bits:investigate` to `datadog/monitors/daily-sync-failure.json` only. Write a failing test first in `tests/datadog-monitors.test.js` that this monitor has the tag and the others don't, then apply the file with `src/apply-datadog-monitor.js`. Confirm that Datadog knows which repo the service `content-manager` belongs to (milestone 3, step 3), or find out how an investigation would reach it. Give Whitney the steps to create a scope that watches alerts with that tag, with this guidance text:
 
   > Daily Content Sync posts to social platforms. Never re-run or start the workflow. If the failure is a rejected or expired credential, name the credential and stop, because it needs a rotation and not a code change. Suggest a code fix only when the code is wrong. Never suggest hiding or ignoring the error.
@@ -267,5 +298,5 @@ Another session may be implementing PRD #152 (`prds/152-datadog-trigger-and-synt
   Then start an investigation by hand on a past failure alert, such as one from 2026-12-21, if the UI allows it.
   - Done when: one investigation of a real failure has finished, and the Decision Log says whether its cause was right. The 2026-12-21 failure was a rejected Micro.blog XML-RPC token (#148).
 
-- [ ] **6. Auto-push decision and documentation**: Step 0: Read the Decision Log entries from milestones 4 and 5. They must exist before this milestone begins — milestones 4 and 5 gate this milestone. Recommend to Whitney whether to turn on auto-push, based on those results, and record the decision. Add a section to `.claude/CLAUDE.md` covering the pull request workflow, what starts an investigation, the settings that exist only in the Datadog UI, both GitHub apps, what each may do, and Whitney's GitHub sign-in (Decisions 10 to 12), and the Safety Rules above. Include the review process from Decision 14, and document pasting requests into the Datadog session, because the `@Datadog` comment was refused while auto-push is **Never** (Decision 15). If Whitney turns auto-push on, test the comment again before documenting it. Say that the pull request description must be checked by hand before a merge. Update `docs/research/datadog-dogfooding.md` and `PROGRESS.md`.
+- [ ] **6. Auto-push decision and documentation**: Step 0: Read the Decision Log entries from milestones 4 and 5. They must exist before this milestone begins — milestones 4 and 5 gate this milestone. Recommend to Whitney whether to turn on auto-push, based on those results and on the milestone 4b research (Decision 16), and record the decision. If Whitney already decided in milestone 4b, record how it has worked since. Add a section to `.claude/CLAUDE.md` covering the pull request workflow, what starts an investigation, the settings that exist only in the Datadog UI, both GitHub apps, what each may do, and Whitney's GitHub sign-in (Decisions 10 to 12), and the Safety Rules above. Include the review process from Decision 14, and document pasting requests into the Datadog session, because the `@Datadog` comment was refused while auto-push is **Never** (Decision 15). If Whitney turns auto-push on, test the comment again before documenting it. Say that the pull request description must be checked by hand before a merge. Update `docs/research/datadog-dogfooding.md` and `PROGRESS.md`.
   - Done when: a new session could rebuild the setup from `.claude/CLAUDE.md` alone.
