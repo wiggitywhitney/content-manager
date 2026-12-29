@@ -228,10 +228,33 @@ describe('detectChanges', () => {
       (date) => {
         const result = detectChanges({ ...baseRow, date }, makePost(matchingContent));
         expect(result.needsRegeneration).toBe(false);
+        expect(result.regenerationBlocked).toBe(false);
         expect(result.needsUpdate).toBe(false);
         expect(result.changes.published).toBeUndefined();
       }
     );
+
+    test('an invalid date plus a changed title does not lead to a delete', () => {
+      const result = detectChanges({ ...baseRow, name: 'New Title', date: '13/17/2025' },
+        makePost(matchingContent));
+      expect(result.needsRegeneration).toBe(false);
+      expect(result.regenerationBlocked).toBe(true);
+    });
+
+    test('an invalid date plus a changed keynote status does not lead to a delete', () => {
+      const result = detectChanges({ ...baseRow, confirmed: 'KEYNOTE', date: '2/30/2025' },
+        makePost(matchingContent));
+      expect(result.needsRegeneration).toBe(false);
+      expect(result.regenerationBlocked).toBe(true);
+      expect(result.regenerationReason).toBe('keynote status changed (URL slug affected)');
+    });
+
+    test('a valid date plus a changed title still sets needsRegeneration', () => {
+      const result = detectChanges({ ...baseRow, name: 'New Title' }, makePost(matchingContent));
+      expect(result.needsRegeneration).toBe(true);
+      expect(result.regenerationBlocked).toBe(false);
+      expect(result.regenerationReason).toBe('title or show changed (URL slug affected)');
+    });
 
     test('a real date change still sets needsRegeneration', () => {
       const result = detectChanges({ ...baseRow, date: '4/24/2026' }, makePost(matchingContent));

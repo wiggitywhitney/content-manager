@@ -833,7 +833,11 @@ function extractDateOnly(dateString) {
  * Fields that affect URL slug (require delete+recreate): date, title, show, keynote
  * @param {Object} row - Spreadsheet row data
  * @param {Object} existingPost - Existing post data from Micro.blog
- * @returns {Object} - {needsUpdate: boolean, needsRegeneration: boolean, changes: {content?, category?, published?}, regenerationReason?: string}
+ * @returns {Object} - {needsUpdate: boolean, needsRegeneration: boolean, regenerationBlocked: boolean,
+ *   changes: {content?, category?, published?}, regenerationReason?: string}
+ *   regenerationBlocked is true when a slug-affecting field changed but the row's date is
+ *   invalid: a rebuild needs a valid date, so the post must not be deleted. needsRegeneration
+ *   is false in that case.
  */
 function detectChanges(row, existingPost) {
   const changes = {};
@@ -902,9 +906,18 @@ function detectChanges(row, existingPost) {
     }
   }
 
+  // A rebuild deletes the post and recreates it on the next sync, which needs a valid
+  // date. With an invalid date the post would stay deleted, so block the rebuild.
+  let regenerationBlocked = false;
+  if (needsRegeneration && !expectedPublished) {
+    needsRegeneration = false;
+    regenerationBlocked = true;
+  }
+
   return {
     needsUpdate: Object.keys(changes).length > 0,
     needsRegeneration,
+    regenerationBlocked,
     regenerationReason,
     changes
   };
@@ -1651,6 +1664,18 @@ async function syncContent() {
       // Detect changes (content, category)
       // Note: Backdating logic removed - dual-post strategy creates both posts correctly on day 1
       const changeDetection = detectChanges(row, existingPost);
+
+      if (changeDetection.regenerationBlocked) {
+        // The title, show, or keynote changed, but the date is invalid, so the post
+        // can't be rebuilt. Keep the post and its URL until the date is fixed.
+        updateStats.needsUpdate++;
+        updateStats.attempted++;
+        updateStats.failed++;
+        const error = `Invalid date "${row.date}": ${changeDetection.regenerationReason}, but the post can't be rebuilt until the date is fixed`;
+        updateStats.errors.push({ row: row.rowIndex, title: row.name, error });
+        log(`❌ Skipped update for row ${row.rowIndex} (${row.name}): ${error}. Keeping the post and its URL.`, 'ERROR');
+        continue;
+      }
 
       if (changeDetection.needsUpdate) {
         updateStats.needsUpdate++;
