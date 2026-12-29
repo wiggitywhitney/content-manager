@@ -2,7 +2,8 @@
 // ABOUTME: and orphan detection (which posts the sync may delete).
 'use strict';
 
-const { parseRow, runAboutPageUpdate, needsImage, detectChanges, findOrphanedPosts, queryMicroblogPosts } = require('../src/sync-content');
+const { parseRow, runAboutPageUpdate, needsImage, detectChanges, findOrphanedPosts, queryMicroblogPosts,
+  parseDateToISO, isTimeOfDayFallbackSlug, selectRowsToRegenerate } = require('../src/sync-content');
 
 // Minimal valid row fixture (columns A-I, no highlight columns)
 function makeRow({ name = 'Test Talk', type = 'Podcast', show = 'SDI', date = '1/1/2026',
@@ -218,6 +219,71 @@ describe('detectChanges', () => {
     const { needsRegeneration } = detectChanges(baseRow, makePost(oldContent));
     expect(needsRegeneration).toBe(true);
   });
+
+  describe('row date', () => {
+    const matchingContent = '🌩️ Thunder: [My Talk](https://youtu.be/abc)';
+
+    test.each(['13/17/2025', '2/30/2025'])(
+      'does not ask for a delete or regeneration when the row date %s does not exist',
+      (date) => {
+        const result = detectChanges({ ...baseRow, date }, makePost(matchingContent));
+        expect(result.needsRegeneration).toBe(false);
+        expect(result.regenerationBlocked).toBe(false);
+        expect(result.needsUpdate).toBe(false);
+        expect(result.changes.published).toBeUndefined();
+      }
+    );
+
+    test('an invalid date plus a changed title does not lead to a delete', () => {
+      const result = detectChanges({ ...baseRow, name: 'New Title', date: '13/17/2025' },
+        makePost(matchingContent));
+      expect(result.needsRegeneration).toBe(false);
+      expect(result.regenerationBlocked).toBe(true);
+    });
+
+    test('an invalid date plus a changed keynote status does not lead to a delete', () => {
+      const result = detectChanges({ ...baseRow, confirmed: 'KEYNOTE', date: '2/30/2025' },
+        makePost(matchingContent));
+      expect(result.needsRegeneration).toBe(false);
+      expect(result.regenerationBlocked).toBe(true);
+      expect(result.regenerationReason).toBe('keynote status changed (URL slug affected)');
+    });
+
+    test('a valid date plus a changed title still sets needsRegeneration', () => {
+      const result = detectChanges({ ...baseRow, name: 'New Title' }, makePost(matchingContent));
+      expect(result.needsRegeneration).toBe(true);
+      expect(result.regenerationBlocked).toBe(false);
+      expect(result.regenerationReason).toBe('title or show changed (URL slug affected)');
+    });
+
+    test('a real date change still sets needsRegeneration', () => {
+      const result = detectChanges({ ...baseRow, date: '4/24/2026' }, makePost(matchingContent));
+      expect(result.needsRegeneration).toBe(true);
+      expect(result.changes.published).toBe('2026-04-24T12:00:00Z');
+    });
+  });
+});
+
+describe('parseDateToISO', () => {
+  test.each(['13/17/2025', '2/30/2025', 'February 30, 2025', '2025-02-30', '2025-13-01', '0/10/2025', '4/0/2025'])(
+    'returns null for %s, which is not a real calendar date',
+    (date) => {
+      expect(parseDateToISO(date)).toBeNull();
+    }
+  );
+
+  test('accepts a real leap day in every format', () => {
+    expect(parseDateToISO('2/29/2024')).toBe('2024-02-29T12:00:00Z');
+    expect(parseDateToISO('February 29, 2024')).toBe('2024-02-29T12:00:00Z');
+    expect(parseDateToISO('2024-02-29')).toBe('2024-02-29T12:00:00Z');
+  });
+
+  test('still accepts ordinary dates in every format', () => {
+    expect(parseDateToISO('4/17/2025')).toBe('2025-04-17T12:00:00Z');
+    expect(parseDateToISO('01/09/2025')).toBe('2025-01-09T12:00:00Z');
+    expect(parseDateToISO('Oct 26, 2025')).toBe('2025-10-26T12:00:00Z');
+    expect(parseDateToISO('2025-04-17')).toBe('2025-04-17T12:00:00Z');
+  });
 });
 
 describe('findOrphanedPosts', () => {
@@ -306,5 +372,94 @@ describe('queryMicroblogPosts', () => {
     expect(posts.get('https://whitneylee.com/titled.html').categories).toEqual(['Photos', 'Blog']);
     expect(posts.get('https://whitneylee.com/titled.html').category).toBe('Photos');
     expect(posts.get('https://whitneylee.com/untitled.html').categories).toEqual(['Podcast']);
+  });
+});
+
+describe('isTimeOfDayFallbackSlug', () => {
+  test('matches 070000 for a daylight saving time date (12:00 UTC is 07:00 in Chicago)', () => {
+    expect(isTimeOfDayFallbackSlug('https://whitneylee.com/2025/04/17/070000.html', '4/17/2025')).toBe(true);
+  });
+
+  test('matches 060000 for a standard time date (12:00 UTC is 06:00 in Chicago)', () => {
+    expect(isTimeOfDayFallbackSlug('https://whitneylee.com/2025/01/15/060000.html', '01/15/2025')).toBe(true);
+  });
+
+  test('works with the "Month Day, Year" date format', () => {
+    expect(isTimeOfDayFallbackSlug('https://whitneylee.com/2025/04/17/070000.html', 'April 17, 2025')).toBe(true);
+  });
+
+  test('matches one hour either side of the publish time (DST shift on rebuild)', () => {
+    expect(isTimeOfDayFallbackSlug('https://whitneylee.com/2025/04/17/080000.html', '4/17/2025')).toBe(true);
+    expect(isTimeOfDayFallbackSlug('https://whitneylee.com/2025/04/17/060000.html', '4/17/2025')).toBe(true);
+  });
+
+  test('does not match a time slug more than an hour from the publish time', () => {
+    expect(isTimeOfDayFallbackSlug('https://whitneylee.com/2025/04/17/130000.html', '4/17/2025')).toBe(false);
+    expect(isTimeOfDayFallbackSlug('https://whitneylee.com/2025/04/17/090000.html', '4/17/2025')).toBe(false);
+  });
+
+  test('does not match when minutes or seconds differ from the publish time', () => {
+    expect(isTimeOfDayFallbackSlug('https://whitneylee.com/2025/04/17/070512.html', '4/17/2025')).toBe(false);
+  });
+
+  test('does not match hex-hash or title slugs', () => {
+    expect(isTimeOfDayFallbackSlug('https://whitneylee.com/2025/04/17/8e237a.html', '4/17/2025')).toBe(false);
+    expect(isTimeOfDayFallbackSlug('https://whitneylee.com/2025/04/17/thunder-how-thanos-helps-scale.html', '4/17/2025')).toBe(false);
+  });
+
+  test('does not match when the date cannot be parsed or the URL is empty', () => {
+    expect(isTimeOfDayFallbackSlug('https://whitneylee.com/2025/04/17/070000.html', 'not a date')).toBe(false);
+    // Match the MM/DD/YYYY format but are not real dates
+    expect(isTimeOfDayFallbackSlug('https://whitneylee.com/2025/04/17/070000.html', '13/17/2025')).toBe(false);
+    expect(isTimeOfDayFallbackSlug('https://whitneylee.com/2025/04/17/070000.html', '2/30/2025')).toBe(false);
+    expect(isTimeOfDayFallbackSlug('', '4/17/2025')).toBe(false);
+  });
+});
+
+describe('selectRowsToRegenerate', () => {
+  function makeParsedRow(rowIndex, microblogUrl, date = '4/17/2025') {
+    return { rowIndex, name: `Row ${rowIndex}`, date, microblogUrl };
+  }
+
+  test('skips a row whose slug is the time-of-day fallback (row 33, issue #138)', () => {
+    const row33 = makeParsedRow(33, 'https://whitneylee.com/2025/04/17/070000.html');
+    const { toRegenerate, unfixable } = selectRowsToRegenerate([row33]);
+    expect(toRegenerate).toEqual([]);
+    expect(unfixable).toEqual([row33]);
+  });
+
+  test('skips row 33 after daylight saving time ended and Micro.blog returned 080000', () => {
+    // Seen in runs 50518523522 and 50905781754: the same 4/17/2025 post came back as
+    // 080000 once DST ended, one hour off its 07:00 CDT publish time.
+    const row33 = makeParsedRow(33, 'https://whitneylee.com/2025/04/17/080000.html');
+    const { toRegenerate, unfixable } = selectRowsToRegenerate([row33]);
+    expect(toRegenerate).toEqual([]);
+    expect(unfixable).toEqual([row33]);
+  });
+
+  test('still regenerates a row with a short hex-hash slug', () => {
+    const hashRow = makeParsedRow(40, 'https://whitneylee.com/2025/04/17/8e237a.html');
+    const { toRegenerate, unfixable } = selectRowsToRegenerate([hashRow]);
+    expect(toRegenerate).toEqual([hashRow]);
+    expect(unfixable).toEqual([]);
+  });
+
+  test('still regenerates a time slug that does not match the publish time', () => {
+    const otherTime = makeParsedRow(41, 'https://whitneylee.com/2025/04/17/130000.html');
+    expect(selectRowsToRegenerate([otherTime]).toRegenerate).toEqual([otherTime]);
+  });
+
+  test('does not throw on a row with an invalid date, and still sends it to regeneration', () => {
+    const badDate = makeParsedRow(42, 'https://whitneylee.com/2025/04/17/070000.html', '13/17/2025');
+    expect(() => selectRowsToRegenerate([badDate])).not.toThrow();
+    expect(selectRowsToRegenerate([badDate]).toRegenerate).toEqual([badDate]);
+  });
+
+  test('ignores rows with title slugs or no URL', () => {
+    const rows = [
+      makeParsedRow(1, 'https://whitneylee.com/2025/04/17/thunder-how-thanos-helps-scale.html'),
+      makeParsedRow(2, ''),
+    ];
+    expect(selectRowsToRegenerate(rows)).toEqual({ toRegenerate: [], unfixable: [] });
   });
 });
